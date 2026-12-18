@@ -5,10 +5,22 @@ a reader can compare a fresh run against the run the paper reports.
 
 ## The audit gates
 
-- `axiom_baseline_2026-09-07.txt` — `compute/check_axiom_baseline.py`: 115 declarations, strata
-  25-90-0, seven cited axioms, open-declaration audit clean.
-- `qstar_note_axioms_2026-09-07.txt` — `compute/check_qstar_note_axioms.py`: all 46 of Section 7's
-  declarations trace to `{propext, Classical.choice, Quot.sound}` and nothing else.
+Each gate has one pinned run per posted version of the paper, matching the tags in the repository
+README. **A v1 figure is not a v2 figure.** Check the run against the version you are reading.
+
+| file | version | gate | what it printed |
+|---|---|---|---|
+| `axiom_baseline_2026-12-18.txt` | **v2** | `compute/check_axiom_baseline.py` | 100 declarations, strata 24-76-0, **four** cited axioms, open-declaration audit clean |
+| `axiom_baseline_2026-09-07.txt` | v1 | the same gate at `arxiv-v1` | 115 declarations, strata 25-90-0, **seven** cited axioms |
+| `qstar_note_axioms_2026-12-18.txt` | **v2** | `compute/check_qstar_note_axioms.py` | all **34** of Section 7's declarations trace to `{propext, Classical.choice, Quot.sound}` and nothing else |
+| `qstar_note_axioms_2026-09-07.txt` | v1 | the same gate at `arxiv-v1` | the same conclusion over **46** declarations |
+
+Both v2 figures are lower than their v1 counterparts, and in neither case because coverage was
+narrowed. The cited-axiom count fell because two of the three that left were **proved or deleted** —
+the repository README's "What is assumed" names each and says where it went. Section 7's declaration
+count fell because the section itself changed between the versions, the vacated duality lemma of v1
+included; the gate's assertion is unchanged, and it still ranges over every declaration the generator
+names.
 
 ## The programs behind the printed numbers
 

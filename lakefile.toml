@@ -43,13 +43,21 @@ srcDir = "."
 # EVERY module is listed, not just the ten entry points, so the module set is auditable against the
 # count the README prints.
 roots = [
+  # Added 2026-12-17 for v7.  AlternatingWalk is NOT optional: SBPlusOrd calls its
+  # `confine_neighborhood` and `first_return_switch` to prove the current Lemma 8.3b,
+  # so a checkout without it cannot compile SBPlusOrd at all.
+  "Realization.AlternatingWalk",
   "Realization.BoundedCompositionFilter",
+  "Realization.Composition",
   "Realization.CrownBase",
   "Realization.Defs",
   "Realization.DodgeCore",
   "Realization.EqualityCase",
   "Realization.InterfaceSaturation",
   "Realization.IntervalLemma",
+  # InvariantBlock proves the Section 6.4 invariant-position step that v6 removed from the
+  # cited list; it is what makes the paper's "four cited results" true here.
+  "Realization.InvariantBlock",
   "Realization.LayerCapacity",
   "Realization.LayeredBase",
   "Realization.LemmaRCore",

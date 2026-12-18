@@ -9,8 +9,9 @@ import Realization.QStar
 # The set-form Erdős–Gallai equality case
 
 This prerequisite module breaks the former import cycle between `SBPlusOrd` and `TightUnion`.
-The theorem below is moved verbatim from `SBPlusOrd`; its namespace and declaration name are
-unchanged, so existing consumers continue to use the same result.
+The theorem below is moved from `SBPlusOrd` without semantic change; its namespace, declaration name
+and proof are unchanged, so existing consumers continue to use the same result.  Its docstring was
+shortened in the move, which is why "verbatim" — what this said until 2026-09-19 — was not accurate.
 -/
 
 namespace Brualdi.RealizationGraph.SBPlusOrd

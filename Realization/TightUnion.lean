@@ -18,10 +18,13 @@ rather than a monotone sequence of numerical slacks:
 Equality at a tied sorted prefix can then be read at *every* choice of tied labels, and taking
 the union of those choices jumps directly to the larger prefix — in one step, with no recurrence.
 
-REUSE.  `Brualdi.RealizationGraph.SBPlusOrd.isClique_of_sum_degree_eq` already proves the forward direction of the
-equality case (tight → clique and saturated).  Its docstring records that the converse "also
-holds and the numeric check confirms it … left unstated rather than unproved"; the union lemma
-needs exactly that converse, so it is supplied here as `egTight_of_isClique_of_saturated`.
+REUSE.  `Brualdi.RealizationGraph.SBPlusOrd.isClique_of_sum_degree_eq`, which now lives in
+`EqualityCase.lean`, proves the forward direction of the equality case (tight → clique and
+saturated).  The converse is what the union lemma needs, and it is supplied here as
+`egTight_of_isClique_of_saturated`.  ⚠ Until 2026-09-19 this paragraph said the converse was recorded
+in that theorem's docstring as "left unstated rather than unproved".  Both halves of that had gone
+stale: the docstring was shortened in the move, and the converse is no longer unproved — it is the
+theorem below it.
 
 STATUS.  Reached from the `Realization` target through `SBPlusOrd.lean`, which imports it and is
 where the lemma is consumed; it is not a root of its own.

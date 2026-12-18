@@ -73,9 +73,6 @@ import Realization.QStar
 -- bound, and the three opening clauses of Lemma 7.10 -- involution, cardinality, rank bijection.
 #print axioms Brualdi.RealizationGraph.QStar.exists_adjacent_gale_bottom_pair
 #print axioms Brualdi.RealizationGraph.QStar.lemma7_1d_four_decrements
-#print axioms Brualdi.RealizationGraph.QStar.dualSet_dualSet
-#print axioms Brualdi.RealizationGraph.QStar.card_dualSet
-#print axioms Brualdi.RealizationGraph.QStar.dualSetRankEquiv
 #print axioms Brualdi.RealizationGraph.QStar.lemma1_bottom
 #print axioms Brualdi.RealizationGraph.QStar.galeLeast_eq_initialSegment
 #print axioms Brualdi.RealizationGraph.QStar.galeSecondLeast_eq_secondInitialSegment
@@ -93,17 +90,11 @@ import Realization.QStar
 #print axioms Brualdi.RealizationGraph.QStar.cliqueSum_exists_incomparable_galeMaximal
 #print axioms Brualdi.RealizationGraph.QStar.qstar_no_exception_of_principal
 #print axioms Brualdi.RealizationGraph.QStar.qstar_principal_isHamConnected
-#print axioms Brualdi.RealizationGraph.QStar.galeLE_dualSet_iff
-#print axioms Brualdi.RealizationGraph.QStar.card_dualSet_symmDiff
-#print axioms Brualdi.RealizationGraph.QStar.mem_iff_dualElem_notMem_dualSet
-#print axioms Brualdi.RealizationGraph.QStar.subset_iff_dualSet_subset
-#print axioms Brualdi.RealizationGraph.QStar.isShifted_dualFamily
-#print axioms Brualdi.RealizationGraph.QStar.exchangeGraph_dualIso
-#print axioms Brualdi.RealizationGraph.QStar.image_layerAbove_dualSet
-#print axioms Brualdi.RealizationGraph.QStar.image_layerBelow_dualSet
-#print axioms Brualdi.RealizationGraph.QStar.isCliqueSum_dual_iff
-#print axioms Brualdi.RealizationGraph.QStar.innerArm_dual_iff_outerArm
-#print axioms Brualdi.RealizationGraph.QStar.outerArm_dual_iff_innerArm
-#print axioms Brualdi.RealizationGraph.QStar.image_dualSet_yInnerArm
-#print axioms Brualdi.RealizationGraph.QStar.image_dualSet_yOuterArm
+-- The thirteen complement-reversal (duality) declarations that stood here were deleted from
+-- QStar.lean by the 2026-09-10 rewrite, which proves all four regimes directly.  They are not
+-- omitted from the audit; they no longer exist.
+#print axioms Brualdi.RealizationGraph.QStar.singleton_above_punctured_eq_prefix
+#print axioms Brualdi.RealizationGraph.QStar.singleton_below_eq_prefix
+#print axioms Brualdi.RealizationGraph.QStar.initialSegment_pred_subset_of_mem_yOuterArm
+#print axioms Brualdi.RealizationGraph.QStar.mem_yInnerArm_subset_initialSegment
 #print axioms Brualdi.RealizationGraph.QStar.crossingLemma

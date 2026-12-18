@@ -12,8 +12,9 @@ import Mathlib.Combinatorics.SimpleGraph.Hall
 # The interface: witness counts, the signed identity, and the cross-degree theorem (§5.4)
 
 This module mechanizes manuscript §5.4: the two cross-interface witness identities (Theorem 5.6),
-their constant signed edge-degree corollary, the cross-degree theorem 5.7 with its chain 5.7a–5.7d,
-and exact colour expansion (Theorem 5.8). These are what §9's `ord` and `obi` consume.
+their constant signed edge-degree corollary, the cross-degree theorem 5.7 with its chain 5.7a–5.7c,
+and exact colour expansion (Theorem 5.8). The v4 proofs of §9's `ord` and `obi` use the
+witness identities and the shared-target lemma; the older 5.7/5.8 declarations remain available.
 
 **On the file's name, and on the four declarations at the end of it.** It is called
 `InterfaceSaturation` and its header said *"Interface saturation (E3-sat)"* until 2026-08-24, because
@@ -329,6 +330,35 @@ theorem edge_component_biregular (C : (graph R).ConnectedComponent) {delta : ℤ
     · intro b hb
       rw [right_restricted_degree R C hb, hright b hb]
   exact ⟨dA, dB, hdApos, hdBpos, hleft, hright, hdiff, hcount⟩
+
+/-- A finite incidence relation with positive degrees and equal degrees across every edge has
+parts of equal size. Weighting each edge by the reciprocal of its degree counts each vertex once;
+this is the sum of the regular-component incidence counts. -/
+theorem card_eq_of_positive_equal_degrees
+    (hleft : ∀ a, 0 < leftDegree R a) (hright : ∀ b, 0 < rightDegree R b)
+    (hedge : ∀ a b, R a b → leftDegree R a = rightDegree R b) :
+    Fintype.card A = Fintype.card B := by
+  classical
+  have hcount := Finset.sum_sum_bipartiteAbove_eq_sum_sum_bipartiteBelow R
+    (s := Finset.univ) (t := Finset.univ) (fun a _ => (leftDegree R a : ℚ)⁻¹)
+  have hrow (a : A) :
+      (∑ b ∈ Finset.univ.bipartiteAbove R a, (leftDegree R a : ℚ)⁻¹) = 1 := by
+    rw [Finset.sum_const, nsmul_eq_mul]
+    change (leftDegree R a : ℚ) * (leftDegree R a : ℚ)⁻¹ = 1
+    exact mul_inv_cancel₀ (by exact_mod_cast (ne_of_gt (hleft a)))
+  have hcol (b : B) :
+      (∑ a ∈ Finset.univ.bipartiteBelow R b, (leftDegree R a : ℚ)⁻¹) = 1 := by
+    calc
+      _ = ∑ _a ∈ Finset.univ.bipartiteBelow R b, (rightDegree R b : ℚ)⁻¹ := by
+        apply Finset.sum_congr rfl
+        intro a ha
+        rw [hedge a b (Finset.mem_filter.mp ha).2]
+      _ = 1 := by
+        rw [Finset.sum_const, nsmul_eq_mul]
+        change (rightDegree R b : ℚ) * (rightDegree R b : ℚ)⁻¹ = 1
+        exact mul_inv_cancel₀ (by exact_mod_cast (ne_of_gt (hright b)))
+  simp_rw [hrow, hcol] at hcount
+  simpa using hcount
 
 /-- The excluded case in corrected item 4: a component with no edge is a singleton. No
 degree-difference conclusion involving `delta` is asserted for it. -/
@@ -668,7 +698,7 @@ theorem twins_iff_interfaceWitnessCount_eq_zero {f : V → ℕ} (F : Realization
       rw [← interfaceWitnessSet_eq_erased_sdiff]
       exact Finset.card_eq_zero.mp (by simpa [interfaceWitnessCount] using hreverse)
 
-/-- **Lemma 5.7c.** No 2-switch joins a twin realization to a non-twin one, for an equal-degree
+/-- **Lemma 5.7b.** No 2-switch joins a twin realization to a non-twin one, for an equal-degree
 pair in a triangle-free realization graph. Manuscript §5.4.
 
 **The proof is the SWAP, not a case enumeration.** Let `τ` be the transposition of `a` and `b`.
@@ -682,7 +712,9 @@ enumeration"* that used a separate clique lemma — the argument the MANUSCRIPT 
 below it. There is no case split on `Adj a b` anywhere here. The manuscript took the swap instead,
 650 words down to 203; and on 2026-08-25 that clique lemma was deleted from the paper AND from this
 module, being consumed by no proof in either. Its own docstring's observation that it "is never
-invoked" was the evidence for the cut. What was Lemma 5.7d is now **5.7c**, and 5.7e is now 5.7d. -/
+invoked" was the evidence for the cut. What was Lemma 5.7d became 5.7c that day and is **5.7b** in
+the manuscript now; this docstring recorded only the first shift until 2026-09-19, and the
+declaration NAME still says `5_7c`, which is why the paper's 5.7b looks unproved to a grep. -/
 theorem lemma_5_7c_twin_invariant_along_edge {f : V → ℕ} {a b : V}
     (hab : a ≠ b) (heq : f a = f b) (htriangle : (RealizationGraph f).CliqueFree 3)
     {F F' : Realization f} (hadj : (RealizationGraph f).Adj F F') :
@@ -948,7 +980,7 @@ theorem lemma_5_7c_twin_invariant_along_edge {f : V → ℕ} {a b : V}
       (SimpleGraph.is3Clique_iff.mpr ⟨G, H, K, hGH, hGK, hHK, rfl⟩)
   exact ⟨hforward hadj, hforward hadj.symm⟩
 
-/-- **Corollary 5.7d (twin constancy).** In a triangle-free realization graph, twinhood of an
+/-- **Corollary 5.7c (twin constancy).** In a triangle-free realization graph, twinhood of an
 equal-degree pair is the same at every realization. Manuscript §5.4.
 
 Connectivity of the realization graph is a HYPOTHESIS rather than an axiom: it is classical, a
@@ -1472,6 +1504,19 @@ private theorem connectorTargets_disjoint_of_not_adj {d : V → ℕ} {S : Finset
   change ((G.1).edgeFinset ∆ (H.1).edgeFinset).card = 4
   rw [hsourceDiff, Finset.card_eq_four]
   exact ⟨rG, sG, rH, sH, hrGsG, hrGrH, hrGsH, hsGrH, hsGsH, hrHsH, rfl⟩
+
+/-- The v4 manuscript's shared-target lemma: distinct sources of a common connector target
+are adjacent in the source fibre. No triangle-free or maximal-Hamiltonicity hypothesis is needed. -/
+theorem connectorSources_adj_of_common_target {d : V → ℕ} {S : Finset V}
+    {v a b : V} (hbS : b ∈ S) (haS : a ∉ S) (hav : a ≠ v) (hbv : b ≠ v)
+    (G H : interfaceFibre d v S) (hne : G ≠ H) {K : Realization d}
+    (hKG : K ∈ sSideConnectorTargets G.1 G.2 hbS haS hav hbv)
+    (hKH : K ∈ sSideConnectorTargets H.1 H.2 hbS haS hav hbv) :
+    (interfaceFibreGraph d v S).Adj G H := by
+  classical
+  by_contra hnot
+  exact Finset.disjoint_left.mp
+    (connectorTargets_disjoint_of_not_adj hbS haS hav hbv G H hne hnot) hKG hKH
 
 /-- Theorem 5.8 (exact colour expansion), at the realization-graph boundary. If `col` is a proper
 two-colouring of the source fibre, then the connector neighbourhood of every finite subset of one

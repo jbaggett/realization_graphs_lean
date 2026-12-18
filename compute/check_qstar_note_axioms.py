@@ -10,7 +10,7 @@ That is the sentence a recipient can test, so it should not rest on anyone's mem
 2026-08-20 only `qstar` and `crossingLemma` were in the lane's axiom baseline. A first version of this
 gate audited thirteen declarations, one representative per result, which a decoupled adversary showed
 is narrower than the sentence it certifies -- a representative is not the whole of a multi-part
-result. It now covers the 29-declaration surface of results/2026-08-17_qstar_note_axiom_audit.md, the
+result. It now covers the 34-declaration surface grown from results/2026-08-17_qstar_note_axiom_audit.md, the
 coordinate lemmas and faithfulness bridges, and -- from 2026-08-23 -- direct carriers for Lemma 7.4
 and for Corollary 7.9 in its printed greatest-member form.  This runs `QStarNoteAxioms.lean` and
 checks every one.
@@ -60,9 +60,6 @@ EXPECT = {
     'lemma1_bottom'                                 : 'Lemma 7.2 (i)-(iv) less the adjacency',
     'exists_adjacent_gale_bottom_pair'              : 'Lemma 7.2 (iii) adjacency',
     'lemma7_1d_four_decrements'                     : 'Lemma 7.1 (d) over [n]',
-    'dualSet_dualSet'                               : 'Lemma 7.10 involution',
-    'card_dualSet'                                  : 'Lemma 7.10 cardinality',
-    'dualSetRankEquiv'                              : 'Lemma 7.10 rank bijection',
     'galeLeast_eq_initialSegment'                   : 'Lemma 7.2 (i) coordinates',
     'galeSecondLeast_eq_secondInitialSegment'       : 'Lemma 7.2 (ii) coordinates',
     'exchangeGraph_not_bipartite_of_three_le'       : 'Corollary 7.3',
@@ -86,23 +83,12 @@ EXPECT = {
     'cliqueSum_exists_incomparable_galeMaximal'   : 'Corollary 7.9 incomparability',
     'qstar_no_exception_of_principal'               : 'Corollary 7.9 no exception',
     'qstar_principal_isHamConnected'                : 'Corollary 7.9 Hamilton-connected',
-    'galeLE_dualSet_iff'                            : 'Lemma 7.10 (i) Gale transport',
-    'card_dualSet_symmDiff'                         : 'Lemma 7.10 (ii)',
-    'mem_iff_dualElem_notMem_dualSet'               : 'Lemma 7.10 (iii)',
-    'subset_iff_dualSet_subset'                     : 'Lemma 7.10 (iv)',
-    'isShifted_dualFamily'                          : 'Lemma 7.10 shiftedness',
-    'exchangeGraph_dualIso'                         : 'Lemma 7.10 the isomorphism',
-    'image_layerAbove_dualSet'                      : 'Lemma 7.10 layers above',
-    'image_layerBelow_dualSet'                      : 'Lemma 7.10 layers below',
-    'isCliqueSum_dual_iff'                        : 'Lemma 7.10 Y-families',
     # RELABELLED 2026-08-24 after a blind back-translation.  These two say
     #     X ⊆ u ∪ v  ↔  dualSet u ∩ dualSet v ⊆ dualSet X
     # and its converse.  They mention no arm.  They are the containment identity that section 7.10's
     # arm-exchange clause is proved FROM -- inner-arm membership is "X ⊆ u ∪ v" and outer-arm
     # membership is "X* ⊇ u* ∩ v*" -- but nothing in the tree states the arm exchange with the arm
     # objects themselves.  The old labels claimed the clause; these claim what is proved.
-    'innerArm_dual_iff_outerArm'                  : 'Lemma 7.10, the containment identity behind the arm exchange',
-    'outerArm_dual_iff_innerArm'                  : 'Lemma 7.10, the same identity, converse direction',
     # ADDED 2026-08-24, the same day the gap was found.  These two state the arm-exchange clause
     # itself, with `yInnerArm` and `yOuterArm` in it, which is what the two rows above do NOT do.
     # The hypothesis `k + 2 ≤ n` is `yFamily_isShifted`'s own `hGcard`; without it the statement is
@@ -113,8 +99,10 @@ EXPECT = {
     # `Fin n`, so the full ground is where the duality lives -- but the label has to say so instead of
     # letting a reader assume generality.  The `2 ≤ k` in the second and not the first is real: the
     # second is derived from the first at the dual rank, which needs `(n - k) + 2 ≤ n`.
-    'image_dualSet_yInnerArm'                     : 'Lemma 7.10 arm exchange, inner onto outer, ON THE FULL GROUND',
-    'image_dualSet_yOuterArm'                     : 'Lemma 7.10 arm exchange, outer onto inner, ON THE FULL GROUND',
+    'singleton_above_punctured_eq_prefix'                : 'Lemma 7.12 (singleton layers), clause (i)',
+    'singleton_below_eq_prefix'                          : 'Lemma 7.12, the mirror orientation',
+    'initialSegment_pred_subset_of_mem_yOuterArm'        : 'Lemma 7.12 clause (ii), outer arm',
+    'mem_yInnerArm_subset_initialSegment'                : 'Lemma 7.12 clause (ii), inner arm',
     'crossingLemma'                                      : 'Theorem 7.11 (crossing lemma)',
 }
 

@@ -49,8 +49,9 @@ reports it as *"does not depend on any axioms"* — cleaner than a genuinely pro
 of the form "N declarations, 0 `sorryAx`" silently includes it, while it asserts nothing whatsoever.
 A `sorry` is honest about what it owes; `True` is not.
 
-The final genuine obligation, **`crossingLemma`**, was discharged on 2026-08-16 by the four positional
-regimes and complement-and-reverse duality below.  This module now has no open proof obligations.
+The crossing lemma is proved directly over the ambient ordered type, following
+`trial_crossing/SEC_7_7_NEW.md`: singleton layers, four positional regimes, and a shared
+collection step. This module has no open proof obligations.
 -/
 import BrualdiLean.ColemanDefs
 import Realization.Splice
@@ -2326,413 +2327,6 @@ def layerAbove (F : Finset (Finset α)) (e : α) : Finset (Finset α) := F.filte
 /-- See `layerAbove`. -/
 def layerBelow (F : Finset (Finset α)) (e : α) : Finset (Finset α) := F.filter (fun X => e ∉ X)
 
-/-! ## 6.1. Complement-and-reverse duality -/
-
-/-- Order reversal on the zero-indexed ground set `Fin n`. Thus the manuscript's one-indexed
-formula `x ↦ n + 1 - x` becomes `e ↦ n - 1 - e`, implemented by `Fin.rev`. -/
-def dualElem {n : ℕ} (e : Fin n) : Fin n := e.rev
-
-/-- Complement in the whole ground set `Fin n`, then reverse its order. -/
-def dualSet {n : ℕ} (X : Finset (Fin n)) : Finset (Fin n) := Xᶜ.image dualElem
-
-/-- The zero-indexed numerical form of the reversal convention. -/
-theorem dualElem_val {n : ℕ} (e : Fin n) :
-    (dualElem e).val = n - (e.val + 1) := by
-  exact Fin.val_rev e
-
-/-- Sanity check: for `n = 5`, the dual of zero-indexed `{0, 2}` is `{0, 1, 3}`.
-Equivalently, the one-indexed dual of `{1, 3}` is `{1, 2, 4}`. -/
-theorem dualSet_fin5_example :
-    dualSet ({0, 2} : Finset (Fin 5)) = {0, 1, 3} := by
-  decide
-
-@[simp] theorem dualElem_dualElem {n : ℕ} (e : Fin n) : dualElem (dualElem e) = e := by
-  exact Fin.rev_rev e
-
-theorem dualElem_injective {n : ℕ} : Function.Injective (@dualElem n) := by
-  exact fun _ _ h => Fin.rev_injective h
-
-@[simp] theorem mem_dualSet {n : ℕ} {X : Finset (Fin n)} {e : Fin n} :
-    e ∈ dualSet X ↔ dualElem e ∉ X := by
-  simp only [dualSet, Finset.mem_image, Finset.mem_compl]
-  constructor
-  · rintro ⟨a, ha, rfl⟩
-    simpa using ha
-  · intro he
-    exact ⟨dualElem e, he, by simp⟩
-
-theorem mem_iff_dualElem_notMem_dualSet {n : ℕ} {X : Finset (Fin n)} {e : Fin n} :
-    e ∈ X ↔ dualElem e ∉ dualSet X := by
-  simp
-
-@[simp] theorem dualSet_dualSet {n : ℕ} (X : Finset (Fin n)) :
-    dualSet (dualSet X) = X := by
-  ext e
-  simp
-
-theorem card_dualSet {n : ℕ} (X : Finset (Fin n)) :
-    (dualSet X).card = n - X.card := by
-  rw [dualSet, Finset.card_image_of_injective _ dualElem_injective,
-    Finset.card_compl, Fintype.card_fin]
-
-/-- Complement-and-reverse commutes with symmetric difference up to the reversal image. -/
-theorem dualSet_symmDiff {n : ℕ} (X Y : Finset (Fin n)) :
-    dualSet X ∆ dualSet Y = (X ∆ Y).image dualElem := by
-  ext e
-  simp only [Finset.mem_symmDiff, mem_dualSet, Finset.mem_image]
-  constructor
-  · intro h
-    refine ⟨dualElem e, ?_, by simp⟩
-    aesop
-  · rintro ⟨a, ha, rfl⟩
-    aesop
-
-/-- Complement-and-reverse preserves symmetric-difference distance. -/
-theorem card_dualSet_symmDiff {n : ℕ} (X Y : Finset (Fin n)) :
-    (dualSet X ∆ dualSet Y).card = (X ∆ Y).card := by
-  rw [dualSet_symmDiff,
-    Finset.card_image_of_injective _ dualElem_injective]
-
-@[simp] theorem dualSet_subset_dualSet {n : ℕ} {X Y : Finset (Fin n)} :
-    dualSet X ⊆ dualSet Y ↔ Y ⊆ X := by
-  constructor
-  · intro h e heY
-    by_contra heX
-    have heDX : dualElem e ∈ dualSet X := mem_dualSet.mpr (by simpa using heX)
-    have heDY : dualElem e ∈ dualSet Y := h heDX
-    exact (mem_dualSet.mp heDY) (by simpa using heY)
-  · intro h e heDX
-    apply mem_dualSet.mpr
-    intro heY
-    exact (mem_dualSet.mp heDX) (h heY)
-
-/-- Complement reverses inclusion, while the reversal bijection preserves it. -/
-theorem subset_iff_dualSet_subset {n : ℕ} {X Y : Finset (Fin n)} :
-    X ⊆ Y ↔ dualSet Y ⊆ dualSet X := by
-  exact dualSet_subset_dualSet.symm
-
-/-- Dualizing a union gives the intersection of the duals. -/
-theorem dualSet_union {n : ℕ} (X Y : Finset (Fin n)) :
-    dualSet (X ∪ Y) = dualSet X ∩ dualSet Y := by
-  ext e
-  simp only [mem_dualSet, Finset.mem_union, Finset.mem_inter]
-  tauto
-
-/-- Dualizing an intersection gives the union of the duals. -/
-theorem dualSet_inter {n : ℕ} (X Y : Finset (Fin n)) :
-    dualSet (X ∩ Y) = dualSet X ∪ dualSet Y := by
-  ext e
-  simp only [mem_dualSet, Finset.mem_inter, Finset.mem_union]
-  tauto
-
-/-- Under duality, membership in an inner arm becomes membership in an outer arm. -/
-theorem innerArm_dual_iff_outerArm {n : ℕ} {X u v : Finset (Fin n)} :
-    X ⊆ u ∪ v ↔ dualSet u ∩ dualSet v ⊆ dualSet X := by
-  rw [subset_iff_dualSet_subset, dualSet_union]
-
-/-- Under duality, membership in an outer arm becomes membership in an inner arm. -/
-theorem outerArm_dual_iff_innerArm {n : ℕ} {X u v : Finset (Fin n)} :
-    u ∩ v ⊆ X ↔ dualSet X ⊆ dualSet u ∪ dualSet v := by
-  rw [subset_iff_dualSet_subset, dualSet_inter]
-
-theorem card_filter_dualSet_ge {n : ℕ} (X : Finset (Fin n)) (x : Fin n) :
-    ((dualSet X).filter fun z => x ≤ z).card =
-      ((Finset.univ.filter fun z => z ≤ dualElem x) \ X).card := by
-  let S := Finset.univ.filter fun z => z ≤ dualElem x
-  have hset : ((dualSet X).filter fun z => x ≤ z) = (S \ X).image dualElem := by
-    ext z
-    simp only [Finset.mem_filter, mem_dualSet, Finset.mem_image, Finset.mem_sdiff,
-      Finset.mem_univ, true_and, S]
-    constructor
-    · rintro ⟨hzX, hxz⟩
-      exact ⟨dualElem z, ⟨Fin.rev_le_rev.mpr hxz, hzX⟩, by simp⟩
-    · rintro ⟨y, ⟨hyx, hyX⟩, rfl⟩
-      refine ⟨by simpa using hyX, ?_⟩
-      simpa [dualElem] using Fin.rev_anti hyx
-  rw [hset, Finset.card_image_of_injective _ dualElem_injective]
-
-theorem card_filter_dualSet_le {n : ℕ} (X : Finset (Fin n)) (x : Fin n) :
-    ((dualSet X).filter fun z => z ≤ x).card =
-      ((Finset.univ.filter fun z => dualElem x ≤ z) \ X).card := by
-  let S := Finset.univ.filter fun z => dualElem x ≤ z
-  have hset : ((dualSet X).filter fun z => z ≤ x) = (S \ X).image dualElem := by
-    ext z
-    simp only [Finset.mem_filter, mem_dualSet, Finset.mem_image, Finset.mem_sdiff,
-      Finset.mem_univ, true_and, S]
-    constructor
-    · rintro ⟨hzX, hzx⟩
-      refine ⟨dualElem z, ⟨?_, hzX⟩, by simp⟩
-      simpa [dualElem] using Fin.rev_anti hzx
-    · rintro ⟨y, ⟨hxy, hyX⟩, rfl⟩
-      refine ⟨by simpa using hyX, ?_⟩
-      simpa [dualElem] using Fin.rev_anti hxy
-  rw [hset, Finset.card_image_of_injective _ dualElem_injective]
-
-theorem galeLE_iff_lowerCard_ge {n : ℕ} {X Y : Finset (Fin n)}
-    (hcard : X.card = Y.card) :
-    GaleLE X Y ↔
-      ∀ x : Fin n, (Y.filter fun z => z ≤ x).card ≤ (X.filter fun z => z ≤ x).card := by
-  constructor
-  · intro h x
-    by_cases hx : x.val + 1 < n
-    · let s : Fin n := ⟨x.val + 1, hx⟩
-      have hXpart := Finset.card_filter_add_card_filter_not
-        (s := X) (p := fun z => z ≤ x)
-      have hYpart := Finset.card_filter_add_card_filter_not
-        (s := Y) (p := fun z => z ≤ x)
-      have hXfilter : (X.filter fun z => ¬z ≤ x) = X.filter fun z => s ≤ z := by
-        ext z
-        simp only [Finset.mem_filter]
-        constructor
-        · rintro ⟨hzX, hzx⟩
-          refine ⟨hzX, ?_⟩
-          simp only [Fin.le_iff_val_le_val, s]
-          simp only [Fin.le_iff_val_le_val] at hzx
-          omega
-        · rintro ⟨hzX, hsz⟩
-          refine ⟨hzX, ?_⟩
-          simp only [Fin.le_iff_val_le_val, s] at hsz
-          simp only [Fin.le_iff_val_le_val]
-          omega
-      have hYfilter : (Y.filter fun z => ¬z ≤ x) = Y.filter fun z => s ≤ z := by
-        ext z
-        simp only [Finset.mem_filter]
-        constructor
-        · rintro ⟨hzY, hzx⟩
-          refine ⟨hzY, ?_⟩
-          simp only [Fin.le_iff_val_le_val, s]
-          simp only [Fin.le_iff_val_le_val] at hzx
-          omega
-        · rintro ⟨hzY, hsz⟩
-          refine ⟨hzY, ?_⟩
-          simp only [Fin.le_iff_val_le_val, s] at hsz
-          simp only [Fin.le_iff_val_le_val]
-          omega
-      rw [hXfilter] at hXpart
-      rw [hYfilter] at hYpart
-      have hs := h s
-      omega
-    · have htop : ∀ z : Fin n, z ≤ x := by
-        intro z
-        simp only [Fin.le_iff_val_le_val]
-        have hz := z.isLt
-        omega
-      simp only [Finset.filter_true_of_mem (fun z _ => htop z), hcard]
-      exact le_rfl
-  · intro h x
-    by_cases hx : x.val = 0
-    · have hbot : ∀ z : Fin n, x ≤ z := by
-        intro z
-        simp only [Fin.le_iff_val_le_val, hx, Nat.zero_le]
-      simp only [Finset.filter_true_of_mem (fun z _ => hbot z), hcard]
-      exact le_rfl
-    · have hxpos : 0 < x.val := Nat.pos_of_ne_zero hx
-      let p : Fin n := ⟨x.val - 1, by omega⟩
-      have hXpart := Finset.card_filter_add_card_filter_not
-        (s := X) (p := fun z => z ≤ p)
-      have hYpart := Finset.card_filter_add_card_filter_not
-        (s := Y) (p := fun z => z ≤ p)
-      have hXfilter : (X.filter fun z => ¬z ≤ p) = X.filter fun z => x ≤ z := by
-        ext z
-        simp only [Finset.mem_filter]
-        constructor
-        · rintro ⟨hzX, hzp⟩
-          refine ⟨hzX, ?_⟩
-          simp only [Fin.le_iff_val_le_val, p] at hzp
-          simp only [Fin.le_iff_val_le_val]
-          omega
-        · rintro ⟨hzX, hxz⟩
-          refine ⟨hzX, ?_⟩
-          simp only [Fin.le_iff_val_le_val, p]
-          simp only [Fin.le_iff_val_le_val] at hxz
-          omega
-      have hYfilter : (Y.filter fun z => ¬z ≤ p) = Y.filter fun z => x ≤ z := by
-        ext z
-        simp only [Finset.mem_filter]
-        constructor
-        · rintro ⟨hzY, hzp⟩
-          refine ⟨hzY, ?_⟩
-          simp only [Fin.le_iff_val_le_val, p] at hzp
-          simp only [Fin.le_iff_val_le_val]
-          omega
-        · rintro ⟨hzY, hxz⟩
-          refine ⟨hzY, ?_⟩
-          simp only [Fin.le_iff_val_le_val, p]
-          simp only [Fin.le_iff_val_le_val] at hxz
-          omega
-      rw [hXfilter] at hXpart
-      rw [hYfilter] at hYpart
-      have hp := h p
-      omega
-
-/-- On equicardinal finsets, complement-and-reverse preserves (rather than reverses) Gale order. -/
-theorem galeLE_dualSet_iff {n : ℕ} {X Y : Finset (Fin n)}
-    (hcard : X.card = Y.card) :
-    GaleLE X Y ↔ GaleLE (dualSet X) (dualSet Y) := by
-  have hdualcard : (dualSet X).card = (dualSet Y).card := by
-    simp [card_dualSet, hcard]
-  rw [iff_comm, galeLE_iff_lowerCard_ge hdualcard]
-  constructor
-  · intro h t
-    have ht := h (dualElem t)
-    rw [card_filter_dualSet_le, card_filter_dualSet_le] at ht
-    let S := Finset.univ.filter fun z : Fin n => t ≤ z
-    have hSX : X ∩ S = X.filter fun z => t ≤ z := by
-      ext z
-      simp [S]
-    have hSY : Y ∩ S = Y.filter fun z => t ≤ z := by
-      ext z
-      simp [S]
-    have hXSle : (X ∩ S).card ≤ S.card :=
-      Finset.card_le_card Finset.inter_subset_right
-    have hYSle : (Y ∩ S).card ≤ S.card :=
-      Finset.card_le_card Finset.inter_subset_right
-    simp only [dualElem_dualElem] at ht
-    change (S \ Y).card ≤ (S \ X).card at ht
-    rw [Finset.card_sdiff, Finset.card_sdiff, hSX, hSY] at ht
-    rw [hSX] at hXSle
-    rw [hSY] at hYSle
-    omega
-  · intro h x
-    rw [card_filter_dualSet_le, card_filter_dualSet_le]
-    let S := Finset.univ.filter fun z : Fin n => dualElem x ≤ z
-    change (S \ Y).card ≤ (S \ X).card
-    have hSX : X ∩ S = X.filter fun z => dualElem x ≤ z := by
-      ext z
-      simp [S]
-    have hSY : Y ∩ S = Y.filter fun z => dualElem x ≤ z := by
-      ext z
-      simp [S]
-    have hXSle : (X ∩ S).card ≤ S.card :=
-      Finset.card_le_card Finset.inter_subset_right
-    have hYSle : (Y ∩ S).card ≤ S.card :=
-      Finset.card_le_card Finset.inter_subset_right
-    rw [Finset.card_sdiff, Finset.card_sdiff, hSX, hSY]
-    rw [hSX] at hXSle
-    rw [hSY] at hYSle
-    have hx := h (dualElem x)
-    omega
-
-/-- Complement-and-reverse is a bijection from rank `k` subsets to rank `n - k` subsets. -/
-def dualSetRankEquiv {n k : ℕ} (hk : k ≤ n) :
-    {X : Finset (Fin n) // X.card = k} ≃
-      {Y : Finset (Fin n) // Y.card = n - k} where
-  toFun X := ⟨dualSet X, by simp [card_dualSet, X.prop]⟩
-  invFun Y := ⟨dualSet Y, by rw [card_dualSet, Y.prop]; omega⟩
-  left_inv X := by apply Subtype.ext; simp
-  right_inv Y := by apply Subtype.ext; simp
-
-/-- The dual family, obtained by applying `dualSet` memberwise. -/
-def dualFamily {n : ℕ} (F : Finset (Finset (Fin n))) : Finset (Finset (Fin n)) :=
-  F.image dualSet
-
-@[simp] theorem mem_dualFamily {n : ℕ} {F : Finset (Finset (Fin n))}
-    {X : Finset (Fin n)} : X ∈ dualFamily F ↔ dualSet X ∈ F := by
-  rw [dualFamily, Finset.mem_image]
-  constructor
-  · rintro ⟨Y, hY, hYX⟩
-    have h := congrArg dualSet hYX
-    simp only [dualSet_dualSet] at h
-    exact h ▸ hY
-  · intro hX
-    exact ⟨dualSet X, hX, dualSet_dualSet X⟩
-
-@[simp] theorem dualFamily_dualFamily {n : ℕ} (F : Finset (Finset (Fin n))) :
-    dualFamily (dualFamily F) = F := by
-  ext X
-  simp
-
-/-- Dualizing a shifted rank-`k` family gives a shifted rank-`n-k` family. -/
-theorem isShifted_dualFamily {n k : ℕ} {F : Finset (Finset (Fin n))}
-    (hF : IsShifted F k) : IsShifted (dualFamily F) (n - k) := by
-  rw [isShifted_iff_isGaleIdeal] at hF ⊢
-  rcases hF with ⟨hne, hcard, hdown⟩
-  obtain ⟨X, hXF⟩ := hne
-  have hk : k ≤ n := by
-    have hXle := Finset.card_le_univ X
-    rw [hcard X hXF] at hXle
-    simpa using hXle
-  refine ⟨⟨dualSet X, Finset.mem_image.mpr ⟨X, hXF, rfl⟩⟩, ?_, ?_⟩
-  · intro Y hY
-    have hDYcard := hcard (dualSet Y) (mem_dualFamily.mp hY)
-    rw [card_dualSet] at hDYcard
-    have hYle := Finset.card_le_univ Y
-    have hYle' : Y.card ≤ n := by simpa only [Fintype.card_fin] using hYle
-    omega
-  · intro Y hY B hBcard hBY
-    apply mem_dualFamily.mpr
-    have hDYF : dualSet Y ∈ F := mem_dualFamily.mp hY
-    have hDBcard : (dualSet B).card = k := by
-      rw [card_dualSet, hBcard]
-      omega
-    have hYcard : Y.card = n - k := by
-      have hDYcard := hcard (dualSet Y) hDYF
-      rw [card_dualSet] at hDYcard
-      have hYle := Finset.card_le_univ Y
-      have hYle' : Y.card ≤ n := by simpa only [Fintype.card_fin] using hYle
-      omega
-    apply hdown (dualSet Y) hDYF (dualSet B) hDBcard
-    exact (galeLE_dualSet_iff (hBcard.trans hYcard.symm)).mp hBY
-
-/-- The vertex equivalence induced by complement-and-reverse. -/
-def dualExchangeEquiv {n : ℕ} (F : Finset (Finset (Fin n))) :
-    ExchangeV F ≃ ExchangeV (dualFamily F) where
-  toFun X := ⟨dualSet X.val, Finset.mem_image.mpr ⟨X.val, X.prop, rfl⟩⟩
-  invFun Y := ⟨dualSet Y.val, mem_dualFamily.mp Y.prop⟩
-  left_inv X := by apply Subtype.ext; simp
-  right_inv Y := by apply Subtype.ext; simp
-
-/-- Complement-and-reverse is an isomorphism of exchange graphs. -/
-def exchangeGraph_dualIso {n : ℕ} (F : Finset (Finset (Fin n))) :
-    exchangeGraph F ≃g exchangeGraph (dualFamily F) where
-  toEquiv := dualExchangeEquiv F
-  map_rel_iff' := by
-    intro A B
-    simp only [exchangeGraph, SimpleGraph.fromRel_adj]
-    constructor
-    · rintro ⟨hne, hrel⟩
-      refine ⟨fun hAB => hne (congrArg (dualExchangeEquiv F) hAB), ?_⟩
-      simpa [dualExchangeEquiv, card_dualSet_symmDiff] using hrel
-    · rintro ⟨hne, hrel⟩
-      refine ⟨fun hAB => hne ((dualExchangeEquiv F).injective hAB), ?_⟩
-      simpa [dualExchangeEquiv, card_dualSet_symmDiff] using hrel
-
-/-- The duality carries the layer containing `e` onto the layer avoiding `e*`. -/
-theorem image_layerAbove_dualSet {n : ℕ} (F : Finset (Finset (Fin n))) (e : Fin n) :
-    (layerAbove F e).image dualSet = layerBelow (dualFamily F) (dualElem e) := by
-  ext X
-  constructor
-  · intro hX
-    obtain ⟨Y, hY, rfl⟩ := Finset.mem_image.mp hX
-    obtain ⟨hYF, heY⟩ := Finset.mem_filter.mp hY
-    apply Finset.mem_filter.mpr
-    refine ⟨Finset.mem_image.mpr ⟨Y, hYF, rfl⟩, ?_⟩
-    simpa using heY
-  · intro hX
-    obtain ⟨hXF, heX⟩ := Finset.mem_filter.mp hX
-    refine Finset.mem_image.mpr ⟨dualSet X, ?_, by simp⟩
-    apply Finset.mem_filter.mpr
-    exact ⟨mem_dualFamily.mp hXF, mem_dualSet.mpr heX⟩
-
-/-- The duality carries the layer avoiding `e` onto the layer containing `e*`. -/
-theorem image_layerBelow_dualSet {n : ℕ} (F : Finset (Finset (Fin n))) (e : Fin n) :
-    (layerBelow F e).image dualSet = layerAbove (dualFamily F) (dualElem e) := by
-  ext X
-  constructor
-  · intro hX
-    obtain ⟨Y, hY, rfl⟩ := Finset.mem_image.mp hX
-    obtain ⟨hYF, heY⟩ := Finset.mem_filter.mp hY
-    apply Finset.mem_filter.mpr
-    refine ⟨Finset.mem_image.mpr ⟨Y, hYF, rfl⟩, ?_⟩
-    exact mem_dualSet.mpr (by simpa using heY)
-  · intro hX
-    obtain ⟨hXF, heX⟩ := Finset.mem_filter.mp hX
-    refine Finset.mem_image.mpr ⟨dualSet X, ?_, by simp⟩
-    apply Finset.mem_filter.mpr
-    refine ⟨mem_dualFamily.mp hXF, ?_⟩
-    intro heDX
-    exact (mem_dualSet.mp heDX) heX
-
 universe v
 
 theorem isCliqueSum_map_iso {V : Type u} {W : Type v}
@@ -2796,13 +2390,6 @@ theorem isCliqueSum_iso_iff {V : Type u} {W : Type v}
   · exact isCliqueSum_map_iso φ
   · intro h
     simpa using isCliqueSum_map_iso φ.symm h
-
-/-- Clique-sum status, with its ordered universal pair, is preserved by the duality. -/
-theorem isCliqueSum_dual_iff {n : ℕ} {F : Finset (Finset (Fin n))}
-    (u v : ExchangeV F) :
-    IsCliqueSum F u v ↔
-      IsCliqueSum (dualFamily F) (dualExchangeEquiv F u) (dualExchangeEquiv F v) := by
-  exact isCliqueSum_iso_iff (exchangeGraph_dualIso F)
 
 /- **crossing lemma**, `STEP_LEMMA_2026-08-15.md` §0.
 
@@ -4342,19 +3929,6 @@ theorem yFamily_isShifted {G : Finset α} (hG : ∀ e ∈ G, ∀ x : α, x < e �
         · rw [initial_eq_erase_of_mem_top hjU hjI]
           exact hIF
 
-/-! ### Lemma 7.10's arm exchange
-
-The duality of Section 7.7 carries a yFamily to a yFamily "with the two arms exchanged". Until
-2026-08-24 the tree held only the containment identity that clause is proved FROM —
-`innerArm_dual_iff_outerArm` and its converse — and **nothing related `yInnerArm` or `yOuterArm` to
-the duality at all**, which a blind reading of the Lean found
-(`results/2026-08-24_blind_back_translation.md`). These four lemmas state the clause itself.
-
-The ground is `Fin n` taken whole, which is where Section 7.7's reversal lives, and the hypothesis
-`k + 2 ≤ n` is the one `yFamily_isShifted` already carries as `hGcard`. It is not decoration: with
-truncated subtraction the statement is **false** for `k > n`, since the dual rank `n - k` collapses
-to zero while the inner arm does not. -/
-
 private theorem groundRank_univ_fin {n : ℕ} (e : Fin n) :
     groundRank Finset.univ e = e.val := by
   rw [groundRank]
@@ -4362,95 +3936,6 @@ private theorem groundRank_univ_fin {n : ℕ} (e : Fin n) :
     ext z
     simp
   rw [hu, Fin.card_Iio]
-
-/-- On the full ground, the initial segment of size `j` dualizes to the initial segment of
-size `n - j`. -/
-theorem dualSet_initialSegment_univ {n : ℕ} (j : ℕ) :
-    dualSet (initialSegment (Finset.univ : Finset (Fin n)) j)
-      = initialSegment (Finset.univ : Finset (Fin n)) (n - j) := by
-  classical
-  ext e
-  have he : e.val < n := e.isLt
-  simp only [mem_dualSet, initialSegment, Finset.mem_filter, Finset.mem_univ, true_and,
-    groundRank_univ_fin, not_lt, dualElem_val]
-  omega
-
-/-- The dual of an inner-arm member is an outer-arm member: deleting `i` from `[k+1]` dualizes to
-adjoining `i*` to `[n − k − 1]`. -/
-theorem dualSet_erase_initialSegment_univ {n : ℕ} (k : ℕ) (i : Fin n) :
-    dualSet ((initialSegment (Finset.univ : Finset (Fin n)) (k + 1)).erase i)
-      = insert (dualElem i) (initialSegment (Finset.univ : Finset (Fin n)) (n - (k + 1))) := by
-  classical
-  ext e
-  have he : e.val < n := e.isLt
-  have hi : i.val < n := i.isLt
-  simp only [mem_dualSet, Finset.mem_erase, initialSegment, Finset.mem_filter, Finset.mem_univ,
-    true_and, groundRank_univ_fin, Finset.mem_insert, not_and, not_lt, dualElem_val]
-  constructor
-  · intro h
-    by_cases hei : e = dualElem i
-    · exact Or.inl hei
-    · refine Or.inr ?_
-      have hne : dualElem e ≠ i := by
-        intro hcon
-        exact hei (by rw [← hcon, dualElem_dualElem])
-      have := h hne
-      omega
-  · rintro (rfl | h)
-    · intro hne
-      exact absurd (by simp) hne
-    · intro _
-      omega
-
-/-- The index sets of the two arms correspond under `i ↦ i*`. -/
-theorem innerIndex_image_dualElem {n k : ℕ} (hk : k + 2 ≤ n) (s : Fin n) :
-    ((initialSegment (Finset.univ : Finset (Fin n)) (k - 1)).filter fun i => s ≤ i).image dualElem
-      = (Finset.univ : Finset (Fin n)).filter
-          fun a => a ∉ initialSegment (Finset.univ : Finset (Fin n)) (n - k + 1) ∧ a ≤ dualElem s := by
-  classical
-  ext a
-  have ha : a.val < n := a.isLt
-  have hs : s.val < n := s.isLt
-  simp only [Finset.mem_image, Finset.mem_filter, initialSegment, Finset.mem_univ, true_and,
-    groundRank_univ_fin, not_lt, Fin.le_def, dualElem_val]
-  constructor
-  · rintro ⟨i, ⟨hik, hsi⟩, rfl⟩
-    have hi : i.val < n := i.isLt
-    have hd : (dualElem i).val = n - (i.val + 1) := dualElem_val i
-    omega
-  · rintro ⟨hak, has⟩
-    have hd : (dualElem a).val = n - (a.val + 1) := dualElem_val a
-    refine ⟨dualElem a, ⟨?_, ?_⟩, by simp⟩
-    · omega
-    · omega
-
-/-- **Lemma 7.10, the arm exchange.** Under duality the inner arm of a coordinate yFamily maps
-onto the outer arm of the dual, with the endpoint carried across by `s ↦ s*`. -/
-theorem image_dualSet_yInnerArm {n k : ℕ} (hk : k + 2 ≤ n) (s : Fin n) :
-    (yInnerArm (Finset.univ : Finset (Fin n)) k s).image dualSet
-      = yOuterArm (Finset.univ : Finset (Fin n)) (n - k) (dualElem s) := by
-  classical
-  rw [yInnerArm, yOuterArm, Finset.image_image, ← innerIndex_image_dualElem hk s,
-    Finset.image_image]
-  refine Finset.image_congr ?_
-  intro i _
-  simp only [Function.comp_apply]
-  rw [dualSet_erase_initialSegment_univ, Nat.sub_sub]
-
-/-- **Lemma 7.10, the arm exchange, other direction.** The outer arm maps onto the dual's inner
-arm. Derived from `image_dualSet_yInnerArm` at the dual rank rather than re-proved. -/
-theorem image_dualSet_yOuterArm {n k : ℕ} (hk2 : 2 ≤ k) (hk : k + 2 ≤ n) (r : Fin n) :
-    (yOuterArm (Finset.univ : Finset (Fin n)) k r).image dualSet
-      = yInnerArm (Finset.univ : Finset (Fin n)) (n - k) (dualElem r) := by
-  classical
-  have hk' : (n - k) + 2 ≤ n := by omega
-  have hback : n - (n - k) = k := by omega
-  have h := image_dualSet_yInnerArm (n := n) hk' (dualElem r)
-  rw [hback, dualElem_dualElem] at h
-  rw [← h, Finset.image_image]
-  rw [show (dualSet ∘ dualSet : Finset (Fin n) → Finset (Fin n)) = id by
-        funext X; simp [Function.comp_apply]]
-  exact Finset.image_id
 
 /-- **Theorem 7.6, converse direction.** A coordinate yFamily with both arms nonempty is a
 clique-sum. Its universal pair is the canonical bottom pair, and its two off-pair cliques
@@ -6332,32 +5817,395 @@ private theorem not_crossingFailure_of_layer_cards_one
   exact ⟨A.val, B.val, ξ, hAabove, hBbelow, hξe, hξA, hBform,
     Or.inl hAbove, Or.inl hBelow⟩
 
-/-- Case 2: a singleton containing layer and a nonsingleton avoiding layer cannot fail. -/
-private theorem not_crossingFailure_of_upper_singleton
+/-- **Lemma 7.12** (manuscript §7.7.1), either singleton orientation. The singleton is a
+punctured-ground prefix; the larger layer's two bottoms and the corresponding arm supply partners.
+This proves the CONSEQUENCE the crossing lemma consumes; the manuscript's own statement of the
+structural fact is `singleton_above_punctured_eq_prefix` below.
+⚠ The label read "Lemma 7.10" until 2026-09-18 -- the number this result carried before the
+2026-09-10 rewrite, and one the manuscript no longer has at all. -/
+private theorem not_crossingFailure_of_singleton
     {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
     {A B : ExchangeV F} {e : α} (heA : e ∈ A.val) (heB : e ∉ B.val)
-    (hAbove : (layerAbove F e).card = 1)
-    (hBelow : 2 ≤ (layerBelow F e).card) :
+    (hsingle : ((layerAbove F e).card = 1 ∧ 2 ≤ (layerBelow F e).card) ∨
+      (2 ≤ (layerAbove F e).card ∧ (layerBelow F e).card = 1)) :
     ¬ crossingFailure F A.val B.val e := by
-  let L := layerBelow F e
-  let P := puncturedLower F e
-  let Q := puncturedLink F e
-  let G := usedGround F
-  let H := G.erase e
-  let C := initialSegment H (k - 1)
-  have hAabove : A.val ∈ layerAbove F e := Finset.mem_filter.mpr ⟨A.prop, heA⟩
-  have hBbelow : B.val ∈ L := Finset.mem_filter.mpr ⟨B.prop, heB⟩
-  have hAboveNe : (layerAbove F e).Nonempty := ⟨A.val, hAabove⟩
-  change 2 ≤ L.card at hBelow
-  have hBelowNe : L.Nonempty := ⟨B.val, hBbelow⟩
-  have hLowerCardEq : L.card = P.card := by
-    simpa [L, P] using Fintype.card_congr (lowerVertexEquiv F e)
+  rcases hsingle with ⟨hAbove, hBelow⟩ | ⟨hAbove, hBelow⟩
+  · let L := layerBelow F e
+    let P := puncturedLower F e
+    let Q := puncturedLink F e
+    let G := usedGround F
+    let H := G.erase e
+    let C := initialSegment H (k - 1)
+    have hAabove : A.val ∈ layerAbove F e := Finset.mem_filter.mpr ⟨A.prop, heA⟩
+    have hBbelow : B.val ∈ L := Finset.mem_filter.mpr ⟨B.prop, heB⟩
+    have hAboveNe : (layerAbove F e).Nonempty := ⟨A.val, hAabove⟩
+    change 2 ≤ L.card at hBelow
+    have hBelowNe : L.Nonempty := ⟨B.val, hBbelow⟩
+    have hLowerCardEq : L.card = P.card := by
+      simpa [L, P] using Fintype.card_congr (lowerVertexEquiv F e)
+    have hLinkCardEq : (layerAbove F e).card = Q.card := by
+      simpa [Q] using Fintype.card_congr (linkVertexEquiv F e)
+    have hPtwo : 2 ≤ P.card := by omega
+    have hQone : Q.card = 1 := by omega
+    let μ := punctureSet e A.val
+    have hμQ : μ ∈ Q := Finset.mem_image.mpr ⟨A.val, hAabove, rfl⟩
+    have hμLeast : IsGaleLeast Q μ := by
+      refine ⟨hμQ, ?_⟩
+      intro Y hY
+      obtain ⟨q, hq⟩ := Finset.card_eq_one.mp hQone
+      have hμq : μ = q := by
+        have : μ ∈ ({q} : Finset (Finset (Punctured e))) := hq ▸ hμQ
+        simpa using this
+      have hYq : Y = q := by
+        have : Y ∈ ({q} : Finset (Finset (Punctured e))) := hq ▸ hY
+        simpa using this
+      rw [hYq, ← hμq]
+      exact galeLE_refl μ
+    have hAform : A.val = insert e C := by
+      have hrow := link_galeLeast_lift_eq_initialSegment_erase hF hAboveNe hμLeast
+      change insert e (liftPuncturedSet μ) = insert e C at hrow
+      rw [show liftPuncturedSet μ = A.val.erase e by
+        exact liftPuncturedSet_punctureSet A.val, Finset.insert_erase heA] at hrow
+      exact hrow
+    have hPshift : IsShifted P k := isShifted_puncturedLower hF hBelowNe
+    obtain ⟨m₁, m₂, hm₁, hm₂, _i, _j, _him₁, _him₂, _hjm₂, _hjm₁,
+        _hij, _hm₂repr, _himax, _hjmin⟩ :=
+      exists_gale_bottom_pair_with_boundary hPshift hPtwo
+    let X₁ := liftPuncturedSet m₁
+    let X₂ := liftPuncturedSet m₂
+    have hX₁below : X₁ ∈ L := by
+      change liftPuncturedSet m₁ ∈ layerBelow F e
+      exact Finset.mem_filter.mpr
+        ⟨mem_puncturedLower_iff.mp hm₁.1, by simp [liftPuncturedSet]⟩
+    have hX₂below : X₂ ∈ L := by
+      change liftPuncturedSet m₂ ∈ layerBelow F e
+      exact Finset.mem_filter.mpr
+        ⟨mem_puncturedLower_iff.mp hm₂.1, by simp [liftPuncturedSet]⟩
+    have hX₁coord : X₁ = initialSegment H k := by
+      exact layerBelow_galeLeast_lift_eq_initialSegment_erase hF hBelowNe hm₁
+    have hX₂coord : X₂ = secondInitialSegment H k := by
+      exact layerBelow_galeSecondLeast_lift_eq_secondInitialSegment_erase
+        hF hBelowNe hPtwo hm₁ hm₂
+    have hX₁card : X₁.card = k := by
+      simpa [X₁, liftPuncturedSet] using hPshift.2.1 m₁ hm₁.1
+    have hX₂card : X₂.card = k := by
+      simpa [X₂, liftPuncturedSet] using hPshift.2.1 m₂ hm₂.1
+    have hX₁subH : X₁ ⊆ H := by
+      intro x hx
+      apply Finset.mem_erase.mpr
+      refine ⟨?_, ?_⟩
+      · obtain ⟨xp, _hxp, hval⟩ := Finset.mem_map.mp hx
+        exact hval ▸ xp.property
+      · change x ∈ usedGround F
+        rw [usedGround, Finset.mem_biUnion]
+        exact ⟨X₁, (Finset.mem_filter.mp hX₁below).1, hx⟩
+    have hHcard : k ≤ H.card := by
+      have := Finset.card_le_card hX₁subH
+      omega
+    have hCcard : C.card = k - 1 := card_initialSegment_of_le (by omega)
+    have hCsubX₁ : C ⊆ X₁ := by
+      rw [hX₁coord]
+      exact initialSegment_mono H (Nat.sub_le k 1)
+    have hCsubX₂ : C ⊆ X₂ := by
+      rw [hX₂coord, secondInitialSegment]
+      exact fun x hx => Finset.mem_union_left _ hx
+    have hkpos : 1 ≤ k := by
+      rw [← hF.2.1 A.val A.prop]
+      exact Finset.one_le_card.mpr ⟨e, heA⟩
+    have extend (X : Finset α) (hXcard : X.card = k) (hCX : C ⊆ X) :
+        ∃ ξ : α, ξ ∈ X ∧ ξ ∉ C ∧ X = insert ξ C := by
+      have hdiffcard : (X \ C).card = 1 := by
+        rw [Finset.card_sdiff_of_subset hCX, hXcard, hCcard]
+        omega
+      obtain ⟨ξ, hdiff⟩ := Finset.card_eq_one.mp hdiffcard
+      have hξdiff : ξ ∈ X \ C := by simp [hdiff]
+      refine ⟨ξ, (Finset.mem_sdiff.mp hξdiff).1, (Finset.mem_sdiff.mp hξdiff).2, ?_⟩
+      apply Finset.Subset.antisymm
+      · intro x hx
+        by_cases hxC : x ∈ C
+        · exact Finset.mem_insert.mpr (Or.inr hxC)
+        · have hxdiff : x ∈ X \ C := Finset.mem_sdiff.mpr ⟨hx, hxC⟩
+          have hxξ : x = ξ := by simpa [hdiff] using hxdiff
+          exact Finset.mem_insert.mpr (Or.inl hxξ)
+      · exact Finset.insert_subset (Finset.mem_sdiff.mp hξdiff).1 hCX
+    obtain ⟨ξ₁, hξ₁X, hξ₁C, hX₁form⟩ := extend X₁ hX₁card hCsubX₁
+    obtain ⟨ξ₂, hξ₂X, hξ₂C, hX₂form⟩ := extend X₂ hX₂card hCsubX₂
+    have hX₁X₂ : X₁ ≠ X₂ := by
+      intro hEq
+      apply hm₂.2.1
+      have := congrArg (punctureSet e) hEq
+      simpa [X₁, X₂] using this.symm
+    have heC : e ∉ C := by
+      intro heC'
+      exact (Finset.mem_erase.mp (initialSegment_subset H (k - 1) heC')).1 rfl
+    have hAerase : A.val.erase e = C := by
+      rw [hAform]
+      simp [heC]
+    have target_barred {X : Finset α} {ξ : α}
+        (hXbelow : X ∈ L) (hξX : ξ ∈ X) (hξC : ξ ∉ C)
+        (hXform : X = insert ξ C) (hfail : crossingFailure F A.val B.val e) :
+        X ∈ crossingBarred L B.val := by
+      have heX : e ∉ X := (Finset.mem_filter.mp hXbelow).2
+      have hξe : ξ ≠ e := fun h => heX (h ▸ hξX)
+      have hξA : ξ ∉ A.val := by
+        rw [hAform]
+        simp [hξe, hξC]
+      apply crossingFailure_crossing_target_mem_crossingBarred hfail hAabove hXbelow
+        hξe hξA
+      · simpa [hAerase] using hXform
+      · exact Or.inl hAbove
+    intro hfail
+    have hX₁bar : X₁ ∈ crossingBarred L B.val :=
+      target_barred hX₁below hξ₁X hξ₁C hX₁form hfail
+    have hX₂bar : X₂ ∈ crossingBarred L B.val :=
+      target_barred hX₂below hξ₂X hξ₂C hX₂form hfail
+    have hbarGe : 2 ≤ (crossingBarred L B.val).card := by
+      have hsub : ({X₁, X₂} : Finset (Finset α)) ⊆ crossingBarred L B.val := by
+        intro X hX
+        rcases Finset.mem_insert.mp hX with rfl | hX
+        · exact hX₁bar
+        · have hXX₂ : X = X₂ := by simpa using hX
+          exact hXX₂ ▸ hX₂bar
+      have := Finset.card_le_card hsub
+      simpa [hX₁X₂] using this
+    have hbarLe : (crossingBarred L B.val).card ≤ 2 := crossingBarred_card_le_two hBbelow
+    have hbarTwo : (crossingBarred L B.val).card = 2 := by omega
+    obtain ⟨Y, hYL, hbadL⟩ :=
+      exists_cliqueSum_of_crossingBarred_card_two hBbelow hbarTwo
+    let bV : ExchangeV L := ⟨B.val, hBbelow⟩
+    let yV : ExchangeV L := ⟨Y, hYL⟩
+    have hbadL' : IsCliqueSum L bV yV := by simpa [bV, yV] using hbadL
+    have hbadP : IsCliqueSum P
+        (exchangeGraph_puncturedLowerIso F e bV)
+        (exchangeGraph_puncturedLowerIso F e yV) :=
+      isCliqueSum_map_iso (exchangeGraph_puncturedLowerIso F e) hbadL'
+    obtain ⟨r, s, hrH, hrOut, hsH, hrow⟩ :=
+      layerBelow_cliqueSum_yFamily_row hF hBelowNe hbadP
+    change r.val ∈ H at hrH
+    change r.val ∉ initialSegment H (k + 1) at hrOut
+    change s.val ∈ initialSegment H (k - 1) at hsH
+    change L = yFamily H k r.val s.val at hrow
+    let X₃ := insert r.val C
+    have hrC : r.val ∉ C := by
+      intro hr
+      exact hrOut (initialSegment_mono H (by omega) hr)
+    have hX₃below : X₃ ∈ L := by
+      rw [hrow, yFamily]
+      apply Finset.mem_union_left
+      apply Finset.mem_union_right
+      rw [yOuterArm]
+      exact Finset.mem_image.mpr
+        ⟨r.val, Finset.mem_filter.mpr ⟨hrH, hrOut, le_rfl⟩, rfl⟩
+    have hrX₃ : r.val ∈ X₃ := Finset.mem_insert_self _ _
+    have hX₃bar : X₃ ∈ crossingBarred L B.val :=
+      target_barred hX₃below hrX₃ hrC rfl hfail
+    have hX₁subU : X₁ ⊆ initialSegment H (k + 1) := by
+      rw [hX₁coord]
+      exact initialSegment_mono H (by omega)
+    have hX₂subU : X₂ ⊆ initialSegment H (k + 1) := by
+      rw [hX₂coord, secondInitialSegment]
+      intro x hx
+      rcases Finset.mem_union.mp hx with hx | hx
+      · exact initialSegment_mono H (by omega) hx
+      · exact (Finset.mem_sdiff.mp hx).1
+    have hX₃X₁ : X₃ ≠ X₁ := by
+      intro hEq
+      exact hrOut (hX₁subU (hEq ▸ hrX₃))
+    have hX₃X₂ : X₃ ≠ X₂ := by
+      intro hEq
+      exact hrOut (hX₂subU (hEq ▸ hrX₃))
+    have hthreeSub : ({X₁, X₂, X₃} : Finset (Finset α)) ⊆ crossingBarred L B.val := by
+      intro X hX
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hX
+      rcases hX with rfl | rfl | rfl
+      · exact hX₁bar
+      · exact hX₂bar
+      · exact hX₃bar
+    have hthreeCard : ({X₁, X₂, X₃} : Finset (Finset α)).card = 3 := by
+      have hX₁not : X₁ ∉ ({X₂, X₃} : Finset (Finset α)) := by
+        simp [hX₁X₂, hX₃X₁.symm]
+      have hX₂not : X₂ ∉ ({X₃} : Finset (Finset α)) := by
+        simp [hX₃X₂.symm]
+      rw [Finset.card_insert_of_notMem hX₁not, Finset.card_insert_of_notMem hX₂not]
+      simp
+    have := Finset.card_le_card hthreeSub
+    rw [hthreeCard, hbarTwo] at this
+    omega
+  · let L := layerAbove F e
+    let P := puncturedLink F e
+    let Q := puncturedLower F e
+    let H := (usedGround F).erase e
+    let C := initialSegment H k
+    have hAabove : A.val ∈ L := Finset.mem_filter.mpr ⟨A.prop, heA⟩
+    have hBbelow : B.val ∈ layerBelow F e := Finset.mem_filter.mpr ⟨B.prop, heB⟩
+    have hAboveNe : L.Nonempty := ⟨A.val, hAabove⟩
+    have hBelowNe : (layerBelow F e).Nonempty := ⟨B.val, hBbelow⟩
+    have hPtwo : 2 ≤ P.card := by
+      have h : (layerAbove F e).card = P.card := by
+        simpa [P] using Fintype.card_congr (linkVertexEquiv F e)
+      omega
+    have hQone : Q.card = 1 := by
+      have h : (layerBelow F e).card = Q.card := by
+        simpa [Q] using Fintype.card_congr (lowerVertexEquiv F e)
+      omega
+    let μ := punctureSet e B.val
+    have hμQ : μ ∈ Q := Finset.mem_image.mpr ⟨B.val, hBbelow, rfl⟩
+    have hμLeast : IsGaleLeast Q μ := by
+      refine ⟨hμQ, ?_⟩
+      intro Y hY
+      obtain ⟨q, hq⟩ := Finset.card_eq_one.mp hQone
+      have hμq : μ = q := by simpa [hq] using hμQ
+      have hYq : Y = q := by simpa [hq] using hY
+      rw [hYq, ← hμq]
+      exact galeLE_refl μ
+    have hBform : B.val = C := by
+      have hrow := layerBelow_galeLeast_lift_eq_initialSegment_erase hF hBelowNe hμLeast
+      change liftPuncturedSet μ = C at hrow
+      rwa [liftPuncturedSet_punctureSet_of_notMem heB] at hrow
+    have heC : e ∉ C := fun h => (Finset.mem_erase.mp (initialSegment_subset H k h)).1 rfl
+    have hCcard : C.card = k := hBform ▸ hF.2.1 B.val B.prop
+    have hkpos : 1 ≤ k := by
+      rw [← hF.2.1 A.val A.prop]
+      exact Finset.one_le_card.mpr ⟨e, heA⟩
+    have hPshift : IsShifted P (k - 1) := isShifted_puncturedLink hF hAboveNe
+    obtain ⟨m₁, m₂, hm₁, hm₂, _i, _j, _him₁, _him₂, _hjm₂, _hjm₁,
+        _hij, _hm₂repr, _himax, _hjmin⟩ :=
+      exists_gale_bottom_pair_with_boundary hPshift hPtwo
+    let X₁ := insert e (liftPuncturedSet m₁)
+    let X₂ := insert e (liftPuncturedSet m₂)
+    have hX₁above : X₁ ∈ L :=
+      Finset.mem_filter.mpr ⟨mem_puncturedLink_iff.mp hm₁.1, Finset.mem_insert_self _ _⟩
+    have hX₂above : X₂ ∈ L :=
+      Finset.mem_filter.mpr ⟨mem_puncturedLink_iff.mp hm₂.1, Finset.mem_insert_self _ _⟩
+    have hX₁coord : X₁ = insert e (initialSegment H (k - 1)) :=
+      link_galeLeast_lift_eq_initialSegment_erase hF hAboveNe hm₁
+    have hX₂coord : X₂ = insert e (secondInitialSegment H (k - 1)) :=
+      link_galeSecondLeast_lift_eq_secondInitialSegment_erase hF hAboveNe hPtwo hm₁ hm₂
+    have hX₁X₂ : X₁ ≠ X₂ := by
+      intro hEq
+      apply hm₂.2.1
+      have hErase := congrArg (fun X : Finset α => X.erase e) hEq
+      have hLift : liftPuncturedSet m₁ = liftPuncturedSet m₂ := by
+        simpa only [X₁, X₂,
+          Finset.erase_insert (show e ∉ liftPuncturedSet m₁ by simp [liftPuncturedSet]),
+          Finset.erase_insert (show e ∉ liftPuncturedSet m₂ by simp [liftPuncturedSet])]
+          using hErase
+      simpa using congrArg (punctureSet e) hLift.symm
+    have source_barred {W : Finset α} (hW : W ∈ L) (hcore : W.erase e ⊆ C)
+        (hfail : crossingFailure F A.val B.val e) : W ∈ crossingBarred L A.val := by
+      have heW : e ∈ W := (Finset.mem_filter.mp hW).2
+      have hWcard : W.card = k := hF.2.1 W (Finset.mem_filter.mp hW).1
+      have hdiffcard : (C \ W.erase e).card = 1 := by
+        rw [Finset.card_sdiff_of_subset hcore, hCcard, Finset.card_erase_of_mem heW, hWcard]
+        omega
+      obtain ⟨ξ, hdiff⟩ := Finset.card_eq_one.mp hdiffcard
+      have hξdiff : ξ ∈ C \ W.erase e := by simp [hdiff]
+      have hξC : ξ ∈ C := (Finset.mem_sdiff.mp hξdiff).1
+      have hξe : ξ ≠ e := fun h => heC (h ▸ hξC)
+      have hξW : ξ ∉ W := fun h =>
+        (Finset.mem_sdiff.mp hξdiff).2 (Finset.mem_erase.mpr ⟨hξe, h⟩)
+      have hform : B.val = insert ξ (W.erase e) := by
+        rw [hBform]
+        have h := Finset.sdiff_union_of_subset hcore
+        rw [hdiff] at h
+        simpa using h.symm
+      by_contra hWout
+      exact hfail ⟨W, B.val, ξ, hW, hBbelow, hξe, hξW, hform,
+        Or.inr hWout, Or.inl hBelow⟩
+    have core_subset {T : Finset α} (hT : T ⊆ C) : (insert e T).erase e ⊆ C := by
+      intro x hx
+      have h := Finset.mem_insert.mp (Finset.mem_of_mem_erase hx)
+      exact h.elim (fun h => ((Finset.mem_erase.mp hx).1 h).elim) (fun hxT => hT hxT)
+    have hT₁sub : initialSegment H (k - 1) ⊆ C := initialSegment_mono H (by omega)
+    have hT₂sub : secondInitialSegment H (k - 1) ⊆ C := by
+      intro x hx
+      rcases Finset.mem_union.mp hx with hx | hx
+      · exact initialSegment_mono H (by omega) hx
+      · exact initialSegment_mono H (by omega) (Finset.mem_sdiff.mp hx).1
+    intro hfail
+    have hX₁bar : X₁ ∈ crossingBarred L A.val :=
+      source_barred hX₁above (by rw [hX₁coord]; exact core_subset hT₁sub) hfail
+    have hX₂bar : X₂ ∈ crossingBarred L A.val :=
+      source_barred hX₂above (by rw [hX₂coord]; exact core_subset hT₂sub) hfail
+    have hbarGe : 2 ≤ (crossingBarred L A.val).card := by
+      have hsub : ({X₁, X₂} : Finset (Finset α)) ⊆ crossingBarred L A.val := by
+        intro X hX
+        simp only [Finset.mem_insert, Finset.mem_singleton] at hX
+        rcases hX with rfl | rfl
+        · exact hX₁bar
+        · exact hX₂bar
+      have := Finset.card_le_card hsub
+      simpa [hX₁X₂] using this
+    have hbarLe := crossingBarred_card_le_two hAabove
+    have hbarTwo : (crossingBarred L A.val).card = 2 := by omega
+    obtain ⟨Y, hYL, hbadL⟩ := exists_cliqueSum_of_crossingBarred_card_two hAabove hbarTwo
+    have hbadP := isCliqueSum_map_iso (exchangeGraph_puncturedLinkIso F e) hbadL
+    obtain ⟨r, s, hrH, hrOut, hsH, hrow⟩ := link_cliqueSum_yFamily_row hF hAboveNe hbadP
+    change s.val ∈ initialSegment H (k - 2) at hsH
+    change L = (yFamily H (k - 1) r.val s.val).image (fun T => insert e T) at hrow
+    have harith : k - 1 + 1 = k := by omega
+    let X₃ := insert e (C.erase s.val)
+    have hX₃above : X₃ ∈ L := by
+      rw [hrow]
+      apply Finset.mem_image.mpr
+      refine ⟨C.erase s.val, ?_, rfl⟩
+      apply Finset.mem_union_right
+      rw [yInnerArm, harith]
+      exact Finset.mem_image.mpr ⟨s.val,
+        Finset.mem_filter.mpr ⟨by simpa [show k - 1 - 1 = k - 2 by omega] using hsH, le_rfl⟩, rfl⟩
+    have hX₃bar : X₃ ∈ crossingBarred L A.val :=
+      source_barred hX₃above (core_subset (Finset.erase_subset _ _)) hfail
+    have hsX₁ : s.val ∈ X₁ := by
+      rw [hX₁coord]
+      exact Finset.mem_insert_of_mem (initialSegment_mono H (by omega) hsH)
+    have hsX₂ : s.val ∈ X₂ := by
+      rw [hX₂coord]
+      apply Finset.mem_insert_of_mem
+      apply Finset.mem_union_left
+      simpa [show k - 1 - 1 = k - 2 by omega] using hsH
+    have hsX₃ : s.val ∉ X₃ := by simp [X₃, s.property]
+    have hX₃X₁ : X₃ ≠ X₁ := fun h => hsX₃ (h ▸ hsX₁)
+    have hX₃X₂ : X₃ ≠ X₂ := fun h => hsX₃ (h ▸ hsX₂)
+    have hthreeSub : ({X₁, X₂, X₃} : Finset (Finset α)) ⊆ crossingBarred L A.val := by
+      intro X hX
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hX
+      rcases hX with rfl | rfl | rfl
+      · exact hX₁bar
+      · exact hX₂bar
+      · exact hX₃bar
+    have hthreeCard : ({X₁, X₂, X₃} : Finset (Finset α)).card = 3 := by
+      simp [hX₁X₂, hX₃X₁.symm, hX₃X₂.symm]
+    have := Finset.card_le_card hthreeSub
+    rw [hthreeCard, hbarTwo] at this
+    omega
+
+/-- **Lemma 7.12 (singleton layers), manuscript §7.7.1.**  When the containing layer at `e` is a
+single set `W`, its punctured member is the prefix of the punctured ground, and therefore sits inside
+both Gale-least members of the avoiding layer and inside every member of that layer's outer arm when
+it is a Y-family.  Since all of those have rank `k` and `W.erase e` has rank `k - 1`, each of them is
+`insert ξ (W.erase e)` for a single `ξ` — which is exactly what it means to be a crossing partner of
+`W`, so the manuscript's two clauses are the two halves of the conclusion below.
+
+⚠ **Why this exists separately from `not_crossingFailure_of_singleton`.**  That theorem proves the
+consequence the crossing lemma consumes: in the singleton case the pair is not a crossing failure.
+The manuscript states the structural fact underneath it, which is strictly more, and §11.1 claims
+every numbered result is machine-checked in the form the paper prints.  This is that form. -/
+theorem singleton_above_punctured_eq_prefix
+    {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k) {e : α}
+    (hAboveNe : (layerAbove F e).Nonempty)
+    (hAboveOne : (layerAbove F e).card = 1)
+    {W : Finset α} (hW : W ∈ layerAbove F e) :
+    W.erase e = initialSegment ((usedGround F).erase e) (k - 1) ∧
+      W.erase e ⊆ initialSegment ((usedGround F).erase e) k ∧
+      W.erase e ⊆ secondInitialSegment ((usedGround F).erase e) k := by
+  classical
+  have heW : e ∈ W := (Finset.mem_filter.mp hW).2
+  set Q := puncturedLink F e with hQdef
   have hLinkCardEq : (layerAbove F e).card = Q.card := by
-    simpa [Q] using Fintype.card_congr (linkVertexEquiv F e)
-  have hPtwo : 2 ≤ P.card := by omega
+    simpa [hQdef] using Fintype.card_congr (linkVertexEquiv F e)
   have hQone : Q.card = 1 := by omega
-  let μ := punctureSet e A.val
-  have hμQ : μ ∈ Q := Finset.mem_image.mpr ⟨A.val, hAabove, rfl⟩
+  set μ := punctureSet e W with hμdef
+  have hμQ : μ ∈ Q := Finset.mem_image.mpr ⟨W, hW, rfl⟩
   have hμLeast : IsGaleLeast Q μ := by
     refine ⟨hμQ, ?_⟩
     intro Y hY
@@ -6370,332 +6218,95 @@ private theorem not_crossingFailure_of_upper_singleton
       simpa using this
     rw [hYq, ← hμq]
     exact galeLE_refl μ
-  have hAform : A.val = insert e C := by
-    have hrow := link_galeLeast_lift_eq_initialSegment_erase hF hAboveNe hμLeast
-    change insert e (liftPuncturedSet μ) = insert e C at hrow
-    rw [show liftPuncturedSet μ = A.val.erase e by
-      exact liftPuncturedSet_punctureSet A.val, Finset.insert_erase heA] at hrow
-    exact hrow
-  have hPshift : IsShifted P k := isShifted_puncturedLower hF hBelowNe
-  obtain ⟨m₁, m₂, hm₁, hm₂, _i, _j, _him₁, _him₂, _hjm₂, _hjm₁,
-      _hij, _hm₂repr, _himax, _hjmin⟩ :=
-    exists_gale_bottom_pair_with_boundary hPshift hPtwo
-  let X₁ := liftPuncturedSet m₁
-  let X₂ := liftPuncturedSet m₂
-  have hX₁below : X₁ ∈ L := by
-    change liftPuncturedSet m₁ ∈ layerBelow F e
-    exact Finset.mem_filter.mpr
-      ⟨mem_puncturedLower_iff.mp hm₁.1, by simp [liftPuncturedSet]⟩
-  have hX₂below : X₂ ∈ L := by
-    change liftPuncturedSet m₂ ∈ layerBelow F e
-    exact Finset.mem_filter.mpr
-      ⟨mem_puncturedLower_iff.mp hm₂.1, by simp [liftPuncturedSet]⟩
-  have hX₁coord : X₁ = initialSegment H k := by
-    exact layerBelow_galeLeast_lift_eq_initialSegment_erase hF hBelowNe hm₁
-  have hX₂coord : X₂ = secondInitialSegment H k := by
-    exact layerBelow_galeSecondLeast_lift_eq_secondInitialSegment_erase
-      hF hBelowNe hPtwo hm₁ hm₂
-  have hX₁card : X₁.card = k := by
-    simpa [X₁, liftPuncturedSet] using hPshift.2.1 m₁ hm₁.1
-  have hX₂card : X₂.card = k := by
-    simpa [X₂, liftPuncturedSet] using hPshift.2.1 m₂ hm₂.1
-  have hX₁subH : X₁ ⊆ H := by
-    intro x hx
-    apply Finset.mem_erase.mpr
-    refine ⟨?_, ?_⟩
-    · obtain ⟨xp, _hxp, hval⟩ := Finset.mem_map.mp hx
-      exact hval ▸ xp.property
-    · change x ∈ usedGround F
-      rw [usedGround, Finset.mem_biUnion]
-      exact ⟨X₁, (Finset.mem_filter.mp hX₁below).1, hx⟩
-  have hHcard : k ≤ H.card := by
-    have := Finset.card_le_card hX₁subH
-    omega
-  have hCcard : C.card = k - 1 := card_initialSegment_of_le (by omega)
-  have hCsubX₁ : C ⊆ X₁ := by
-    rw [hX₁coord]
-    exact initialSegment_mono H (Nat.sub_le k 1)
-  have hCsubX₂ : C ⊆ X₂ := by
-    rw [hX₂coord, secondInitialSegment]
-    exact fun x hx => Finset.mem_union_left _ hx
-  have hkpos : 1 ≤ k := by
-    rw [← hF.2.1 A.val A.prop]
-    exact Finset.one_le_card.mpr ⟨e, heA⟩
-  have extend (X : Finset α) (hXcard : X.card = k) (hCX : C ⊆ X) :
-      ∃ ξ : α, ξ ∈ X ∧ ξ ∉ C ∧ X = insert ξ C := by
-    have hdiffcard : (X \ C).card = 1 := by
-      rw [Finset.card_sdiff_of_subset hCX, hXcard, hCcard]
-      omega
-    obtain ⟨ξ, hdiff⟩ := Finset.card_eq_one.mp hdiffcard
-    have hξdiff : ξ ∈ X \ C := by simp [hdiff]
-    refine ⟨ξ, (Finset.mem_sdiff.mp hξdiff).1, (Finset.mem_sdiff.mp hξdiff).2, ?_⟩
-    apply Finset.Subset.antisymm
-    · intro x hx
-      by_cases hxC : x ∈ C
-      · exact Finset.mem_insert.mpr (Or.inr hxC)
-      · have hxdiff : x ∈ X \ C := Finset.mem_sdiff.mpr ⟨hx, hxC⟩
-        have hxξ : x = ξ := by simpa [hdiff] using hxdiff
-        exact Finset.mem_insert.mpr (Or.inl hxξ)
-    · exact Finset.insert_subset (Finset.mem_sdiff.mp hξdiff).1 hCX
-  obtain ⟨ξ₁, hξ₁X, hξ₁C, hX₁form⟩ := extend X₁ hX₁card hCsubX₁
-  obtain ⟨ξ₂, hξ₂X, hξ₂C, hX₂form⟩ := extend X₂ hX₂card hCsubX₂
-  have hX₁X₂ : X₁ ≠ X₂ := by
-    intro hEq
-    apply hm₂.2.1
-    have := congrArg (punctureSet e) hEq
-    simpa [X₁, X₂] using this.symm
-  have heC : e ∉ C := by
-    intro heC'
-    exact (Finset.mem_erase.mp (initialSegment_subset H (k - 1) heC')).1 rfl
-  have hAerase : A.val.erase e = C := by
-    rw [hAform]
-    simp [heC]
-  have target_barred {X : Finset α} {ξ : α}
-      (hXbelow : X ∈ L) (hξX : ξ ∈ X) (hξC : ξ ∉ C)
-      (hXform : X = insert ξ C) (hfail : crossingFailure F A.val B.val e) :
-      X ∈ crossingBarred L B.val := by
-    have heX : e ∉ X := (Finset.mem_filter.mp hXbelow).2
-    have hξe : ξ ≠ e := fun h => heX (h ▸ hξX)
-    have hξA : ξ ∉ A.val := by
-      rw [hAform]
-      simp [hξe, hξC]
-    apply crossingFailure_crossing_target_mem_crossingBarred hfail hAabove hXbelow
-      hξe hξA
-    · simpa [hAerase] using hXform
-    · exact Or.inl hAbove
-  intro hfail
-  have hX₁bar : X₁ ∈ crossingBarred L B.val :=
-    target_barred hX₁below hξ₁X hξ₁C hX₁form hfail
-  have hX₂bar : X₂ ∈ crossingBarred L B.val :=
-    target_barred hX₂below hξ₂X hξ₂C hX₂form hfail
-  have hbarGe : 2 ≤ (crossingBarred L B.val).card := by
-    have hsub : ({X₁, X₂} : Finset (Finset α)) ⊆ crossingBarred L B.val := by
-      intro X hX
-      rcases Finset.mem_insert.mp hX with rfl | hX
-      · exact hX₁bar
-      · have hXX₂ : X = X₂ := by simpa using hX
-        exact hXX₂ ▸ hX₂bar
-    have := Finset.card_le_card hsub
-    simpa [hX₁X₂] using this
-  have hbarLe : (crossingBarred L B.val).card ≤ 2 := crossingBarred_card_le_two hBbelow
-  have hbarTwo : (crossingBarred L B.val).card = 2 := by omega
-  obtain ⟨Y, hYL, hbadL⟩ :=
-    exists_cliqueSum_of_crossingBarred_card_two hBbelow hbarTwo
-  let bV : ExchangeV L := ⟨B.val, hBbelow⟩
-  let yV : ExchangeV L := ⟨Y, hYL⟩
-  have hbadL' : IsCliqueSum L bV yV := by simpa [bV, yV] using hbadL
-  have hbadP : IsCliqueSum P
-      (exchangeGraph_puncturedLowerIso F e bV)
-      (exchangeGraph_puncturedLowerIso F e yV) :=
-    isCliqueSum_map_iso (exchangeGraph_puncturedLowerIso F e) hbadL'
-  obtain ⟨r, s, hrH, hrOut, hsH, hrow⟩ :=
-    layerBelow_cliqueSum_yFamily_row hF hBelowNe hbadP
-  change r.val ∈ H at hrH
-  change r.val ∉ initialSegment H (k + 1) at hrOut
-  change s.val ∈ initialSegment H (k - 1) at hsH
-  change L = yFamily H k r.val s.val at hrow
-  let X₃ := insert r.val C
-  have hrC : r.val ∉ C := by
-    intro hr
-    exact hrOut (initialSegment_mono H (by omega) hr)
-  have hX₃below : X₃ ∈ L := by
-    rw [hrow, yFamily]
-    apply Finset.mem_union_left
-    apply Finset.mem_union_right
-    rw [yOuterArm]
-    exact Finset.mem_image.mpr
-      ⟨r.val, Finset.mem_filter.mpr ⟨hrH, hrOut, le_rfl⟩, rfl⟩
-  have hrX₃ : r.val ∈ X₃ := Finset.mem_insert_self _ _
-  have hX₃bar : X₃ ∈ crossingBarred L B.val :=
-    target_barred hX₃below hrX₃ hrC rfl hfail
-  have hX₁subU : X₁ ⊆ initialSegment H (k + 1) := by
-    rw [hX₁coord]
-    exact initialSegment_mono H (by omega)
-  have hX₂subU : X₂ ⊆ initialSegment H (k + 1) := by
-    rw [hX₂coord, secondInitialSegment]
-    intro x hx
-    rcases Finset.mem_union.mp hx with hx | hx
-    · exact initialSegment_mono H (by omega) hx
-    · exact (Finset.mem_sdiff.mp hx).1
-  have hX₃X₁ : X₃ ≠ X₁ := by
-    intro hEq
-    exact hrOut (hX₁subU (hEq ▸ hrX₃))
-  have hX₃X₂ : X₃ ≠ X₂ := by
-    intro hEq
-    exact hrOut (hX₂subU (hEq ▸ hrX₃))
-  have hthreeSub : ({X₁, X₂, X₃} : Finset (Finset α)) ⊆ crossingBarred L B.val := by
-    intro X hX
-    simp only [Finset.mem_insert, Finset.mem_singleton] at hX
-    rcases hX with rfl | rfl | rfl
-    · exact hX₁bar
-    · exact hX₂bar
-    · exact hX₃bar
-  have hthreeCard : ({X₁, X₂, X₃} : Finset (Finset α)).card = 3 := by
-    have hX₁not : X₁ ∉ ({X₂, X₃} : Finset (Finset α)) := by
-      simp [hX₁X₂, hX₃X₁.symm]
-    have hX₂not : X₂ ∉ ({X₃} : Finset (Finset α)) := by
-      simp [hX₃X₂.symm]
-    rw [Finset.card_insert_of_notMem hX₁not, Finset.card_insert_of_notMem hX₂not]
-    simp
-  have := Finset.card_le_card hthreeSub
-  rw [hthreeCard, hbarTwo] at this
-  omega
+  have hrow := link_galeLeast_lift_eq_initialSegment_erase hF hAboveNe hμLeast
+  rw [show liftPuncturedSet μ = W.erase e from liftPuncturedSet_punctureSet W,
+    Finset.insert_erase heW] at hrow
+  have hnotMem : e ∉ initialSegment ((usedGround F).erase e) (k - 1) := by
+    intro hmem
+    exact absurd (Finset.mem_erase.mp (initialSegment_subset _ _ hmem)).1 (by simp)
+  have hprefix : W.erase e = initialSegment ((usedGround F).erase e) (k - 1) := by
+    calc W.erase e
+        = (insert e (initialSegment ((usedGround F).erase e) (k - 1))).erase e := by rw [← hrow]
+      _ = initialSegment ((usedGround F).erase e) (k - 1) := by
+          rw [Finset.erase_insert hnotMem]
+  refine ⟨hprefix, ?_, ?_⟩
+  · rw [hprefix]
+    exact initialSegment_mono _ (by omega)
+  · rw [hprefix, secondInitialSegment]
+    exact Finset.subset_union_left
 
-private theorem mem_crossingBarred_dual_iff {n : ℕ}
-    {L : Finset (Finset (Fin n))} {A X : Finset (Fin n)} :
-    X ∈ crossingBarred L A ↔
-      dualSet X ∈ crossingBarred (dualFamily L) (dualSet A) := by
-  constructor
-  · intro hX
-    rcases mem_crossingBarred_iff.mp hX with ⟨hXL, hXA | hbad⟩
-    · apply mem_crossingBarred_iff.mpr
-      refine ⟨Finset.mem_image.mpr ⟨X, hXL, rfl⟩, Or.inl ?_⟩
-      exact congrArg dualSet hXA
-    · obtain ⟨hA, hX', hbad⟩ := hbad
-      apply mem_crossingBarred_iff.mpr
-      refine ⟨Finset.mem_image.mpr ⟨X, hXL, rfl⟩, Or.inr ?_⟩
-      refine ⟨Finset.mem_image.mpr ⟨A, hA, rfl⟩,
-        Finset.mem_image.mpr ⟨X, hX', rfl⟩, ?_⟩
-      simpa [dualExchangeEquiv] using
-        (isCliqueSum_dual_iff (⟨A, hA⟩ : ExchangeV L) ⟨X, hX'⟩).mp hbad
-  · intro hDX
-    rcases mem_crossingBarred_iff.mp hDX with ⟨hDXL, hDXA | hbad⟩
-    · apply mem_crossingBarred_iff.mpr
-      refine ⟨by simpa using mem_dualFamily.mp hDXL, Or.inl ?_⟩
-      have := congrArg dualSet hDXA
-      simpa using this
-    · obtain ⟨hDA, hDX', hbad⟩ := hbad
-      have hA : A ∈ L := by simpa using mem_dualFamily.mp hDA
-      have hX : X ∈ L := by simpa using mem_dualFamily.mp hDX'
-      apply mem_crossingBarred_iff.mpr
-      refine ⟨hX, Or.inr ⟨hA, hX, ?_⟩⟩
-      have hforward :=
-        (isCliqueSum_dual_iff (⟨A, hA⟩ : ExchangeV L) ⟨X, hX⟩).mpr
-      simpa [dualExchangeEquiv] using hforward hbad
-
-/-- Case 3, obtained from Case 2 by complement-and-reverse duality. -/
-private theorem not_crossingFailure_of_lower_singleton_dual
-    {n k : ℕ} {F : Finset (Finset (Fin n))} (hF : IsShifted F k)
-    {A B : ExchangeV F} {e : Fin n} (heA : e ∈ A.val) (heB : e ∉ B.val)
-    (hAbove : 2 ≤ (layerAbove F e).card)
-    (hBelow : (layerBelow F e).card = 1) :
-    ¬ crossingFailure F A.val B.val e := by
+/-- **Lemma 7.12, the mirror orientation.**  When the AVOIDING layer at `e` is a single set `B`,
+that set is the rank-`k` prefix of the punctured ground, so both Gale-least members of the containing
+layer — which lift to `insert e` of the rank-`(k-1)` prefix and of its second prefix — have their
+punctured members inside `B`.  That containment is the crossing-partner relation, so this is clause
+(i) of the manuscript's Lemma 7.12 read the other way round. -/
+theorem singleton_below_eq_prefix
+    {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k) {e : α}
+    (hBelowNe : (layerBelow F e).Nonempty)
+    (hBelowOne : (layerBelow F e).card = 1) (hk : 1 ≤ k)
+    {B : Finset α} (hB : B ∈ layerBelow F e) :
+    B = initialSegment ((usedGround F).erase e) k ∧
+      initialSegment ((usedGround F).erase e) (k - 1) ⊆ B ∧
+      secondInitialSegment ((usedGround F).erase e) (k - 1) ⊆ B := by
   classical
-  let Fd := dualFamily F
-  let ed := dualElem e
-  let Ad : ExchangeV Fd := dualExchangeEquiv F B
-  let Bd : ExchangeV Fd := dualExchangeEquiv F A
-  have hdualInj : Function.Injective (@dualSet n) := by
-    intro X Y hXY
-    have := congrArg dualSet hXY
-    simpa using this
-  have hAboveCard : (layerAbove Fd ed).card = (layerBelow F e).card := by
-    have himage := image_layerBelow_dualSet F e
-    change (layerBelow F e).image dualSet = layerAbove Fd ed at himage
-    rw [← himage, Finset.card_image_of_injective _ hdualInj]
-  have hBelowCard : (layerBelow Fd ed).card = (layerAbove F e).card := by
-    have himage := image_layerAbove_dualSet F e
-    change (layerAbove F e).image dualSet = layerBelow Fd ed at himage
-    rw [← himage, Finset.card_image_of_injective _ hdualInj]
-  have hAdMem : ed ∈ Ad.val := by
-    change dualElem e ∈ dualSet B.val
-    simpa using heB
-  have hBdNotMem : ed ∉ Bd.val := by
-    change dualElem e ∉ dualSet A.val
-    simpa using heA
-  have hFd : IsShifted Fd (n - k) := isShifted_dualFamily hF
-  have hNoDualFailure : ¬ crossingFailure Fd Ad.val Bd.val ed :=
-    not_crossingFailure_of_upper_singleton hFd hAdMem hBdNotMem
-      (hAboveCard.trans hBelow) (by omega)
-  intro hfail
-  apply hNoDualFailure
-  intro hcross
-  apply hfail
-  rcases hcross with ⟨Wd, Xd, ξd, hWd, hXd, hξde, hξdW, hXdform,
-    hWdAllowed, hXdAllowed⟩
-  let W := dualSet Xd
-  let X := dualSet Wd
-  let ξ := dualElem ξd
-  have hWF : W ∈ F := by
-    change dualSet Xd ∈ F
-    exact mem_dualFamily.mp (Finset.mem_filter.mp hXd).1
-  have heW : e ∈ W := by
-    change e ∈ dualSet Xd
-    simpa [ed] using (Finset.mem_filter.mp hXd).2
-  have hWabove : W ∈ layerAbove F e := Finset.mem_filter.mpr ⟨hWF, heW⟩
-  have hXF : X ∈ F := by
-    change dualSet Wd ∈ F
-    exact mem_dualFamily.mp (Finset.mem_filter.mp hWd).1
-  have heX : e ∉ X := by
-    change e ∉ dualSet Wd
-    simpa [ed] using (Finset.mem_filter.mp hWd).2
-  have hXbelow : X ∈ layerBelow F e := Finset.mem_filter.mpr ⟨hXF, heX⟩
-  have hξe : ξ ≠ e := by
-    intro h
-    apply hξde
-    have := congrArg dualElem h
-    simpa [ξ, ed] using this
-  have hξXd : ξd ∈ Xd := hXdform ▸ Finset.mem_insert_self _ _
-  have hedWd : ed ∈ Wd := (Finset.mem_filter.mp hWd).2
-  have hξW : ξ ∉ W := by
-    intro h
-    have hnot := mem_dualSet.mp h
-    apply hnot
-    simpa [ξ] using hξXd
-  have hform : X = insert ξ (W.erase e) := by
-    change dualSet Wd = insert (dualElem ξd) ((dualSet Xd).erase e)
-    ext z
-    simp only [mem_dualSet, Finset.mem_insert, Finset.mem_erase]
-    rw [hXdform]
-    simp only [Finset.mem_insert, Finset.mem_erase]
-    by_cases hzξ : z = dualElem ξd
-    · subst z
-      simp [ed, hξdW]
-    by_cases hze : z = e
-    · subst z
-      have heWd : dualElem e ∈ Wd := by simpa [ed] using hedWd
-      simp [heWd, hzξ]
-    have hdzξ : dualElem z ≠ ξd := by
-      intro h
-      apply hzξ
-      have := congrArg dualElem h
+  have heB : e ∉ B := (Finset.mem_filter.mp hB).2
+  set P := puncturedLower F e with hPdef
+  have hLowerCardEq : (layerBelow F e).card = P.card := by
+    simpa [hPdef] using Fintype.card_congr (lowerVertexEquiv F e)
+  have hPone : P.card = 1 := by omega
+  set μ := punctureSet e B with hμdef
+  have hμP : μ ∈ P := Finset.mem_image.mpr ⟨B, hB, rfl⟩
+  have hμLeast : IsGaleLeast P μ := by
+    refine ⟨hμP, ?_⟩
+    intro Y hY
+    obtain ⟨q, hq⟩ := Finset.card_eq_one.mp hPone
+    have hμq : μ = q := by
+      have : μ ∈ ({q} : Finset (Finset (Punctured e))) := hq ▸ hμP
       simpa using this
-    have hdze : dualElem z ≠ ed := by
-      intro h
-      apply hze
-      have := congrArg dualElem h
-      simpa [ed] using this
-    simp [hzξ, hze, hdzξ, hdze]
-  have hDualLower : dualFamily (layerBelow F e) = layerAbove Fd ed := by
-    simpa [dualFamily, Fd, ed] using image_layerBelow_dualSet F e
-  have hDualAbove : dualFamily (layerAbove F e) = layerBelow Fd ed := by
-    simpa [dualFamily, Fd, ed] using image_layerAbove_dualSet F e
-  have hXAllowed : (layerBelow F e).card = 1 ∨
-      X ∉ crossingBarred (layerBelow F e) B.val := by
-    rcases hWdAllowed with hcard | hnot
-    · exact Or.inl (by omega)
-    · right
-      intro hbar
-      have hdbar := (mem_crossingBarred_dual_iff (L := layerBelow F e)
-        (A := B.val) (X := X)).mp hbar
-      rw [hDualLower] at hdbar
-      apply hnot
-      simpa [X, Ad, dualExchangeEquiv] using hdbar
-  have hWAllowed : (layerAbove F e).card = 1 ∨
-      W ∉ crossingBarred (layerAbove F e) A.val := by
-    rcases hXdAllowed with hcard | hnot
-    · exact Or.inl (by omega)
-    · right
-      intro hbar
-      have hdbar := (mem_crossingBarred_dual_iff (L := layerAbove F e)
-        (A := A.val) (X := W)).mp hbar
-      rw [hDualAbove] at hdbar
-      apply hnot
-      simpa [W, Bd, dualExchangeEquiv] using hdbar
-  exact ⟨W, X, ξ, hWabove, hXbelow, hξe, hξW, hform, hWAllowed, hXAllowed⟩
+    have hYq : Y = q := by
+      have : Y ∈ ({q} : Finset (Finset (Punctured e))) := hq ▸ hY
+      simpa using this
+    rw [hYq, ← hμq]
+    exact galeLE_refl μ
+  have hrow := layerBelow_galeLeast_lift_eq_initialSegment_erase hF hBelowNe hμLeast
+  rw [liftPuncturedSet_punctureSet_of_notMem heB] at hrow
+  refine ⟨hrow, ?_, ?_⟩
+  · rw [hrow]
+    exact initialSegment_mono _ (by omega)
+  · rw [hrow, secondInitialSegment]
+    refine Finset.union_subset (initialSegment_mono _ (by omega)) ?_
+    intro x hx
+    have hsucc : k - 1 + 1 = k := by omega
+    exact hsucc ▸ (Finset.mem_sdiff.mp hx).1
 
-/-- In the main case, failure confines the one-indexed position of `e` to
-`k-1 ≤ groundRank(e)+1 ≤ k+2`. -/
+/-- **Lemma 7.12, clause (ii), the outer arm.**  Every member of an outer arm is the rank-`(k-1)`
+prefix with one far element adjoined, so it contains that prefix.  With
+`singleton_above_punctured_eq_prefix`, which identifies the singleton containing layer's punctured
+member as exactly that prefix, this says every member of the larger layer's outer arm is a crossing
+partner of the singleton — the manuscript's "so is every member of one of its arms". -/
+theorem initialSegment_pred_subset_of_mem_yOuterArm {G : Finset α} {k : ℕ} {r : α}
+    {X : Finset α} (hX : X ∈ yOuterArm G k r) :
+    initialSegment G (k - 1) ⊆ X := by
+  classical
+  rw [yOuterArm] at hX
+  obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp hX
+  exact Finset.subset_insert _ _
+
+/-- **Lemma 7.12, clause (ii), the inner arm** — the orientation in which the containing layer is the
+larger one.  Every member of an inner arm at rank `k-1` is the rank-`k` prefix with one small element
+removed, so it sits inside that prefix; and `singleton_below_eq_prefix` identifies the singleton
+avoiding layer with the rank-`k` prefix.  So every member of the link's inner arm is a crossing
+partner of the singleton. -/
+theorem mem_yInnerArm_subset_initialSegment {G : Finset α} {k : ℕ} {s : α} (hk : 1 ≤ k)
+    {X : Finset α} (hX : X ∈ yInnerArm G (k - 1) s) :
+    X ⊆ initialSegment G k := by
+  classical
+  rw [yInnerArm] at hX
+  obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hX
+  have hsucc : k - 1 + 1 = k := by omega
+  rw [hsucc]
+  exact Finset.erase_subset _ _
+
 private theorem crossingFailure_range_reduction
     {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
     {A B : Finset α} {e : α}
@@ -7124,12 +6735,92 @@ private theorem not_crossingFailure_of_rank_succ_eq_pred
     · rintro ⟨hxe, rfl | hxI⟩
       · exact Or.inl rfl
       · exact Or.inr ⟨hxe, hxI⟩
+  have hL₀sub : L₀ ⊆ crossingBarred L₀ B ∪ {Zc} := by
+    intro Z hZ
+    by_cases hZbar : Z ∈ crossingBarred L₀ B
+    · exact Finset.mem_union_left _ hZbar
+    · apply Finset.mem_union_right
+      simpa [lower_unique Z hZ hZbar]
+  have hL₀cardLe : L₀.card ≤ 3 := by
+    calc
+      L₀.card ≤ (crossingBarred L₀ B ∪ {Zc}).card := Finset.card_le_card hL₀sub
+      _ ≤ (crossingBarred L₀ B).card + ({Zc} : Finset (Finset α)).card :=
+        Finset.card_union_le _ _
+      _ ≤ 3 := by
+        have hle := crossingBarred_card_le_two hB
+        change (crossingBarred L₀ B).card ≤ 2 at hle
+        simp only [Finset.card_singleton]
+        omega
+  have hbar₀one : (crossingBarred L₀ B).card = 1 := by
+    rcases crossingBarred_card_eq_one_or_two hB with hOne | hTwo
+    · exact hOne
+    · have hfour := crossingBarred_two_forces_four hB hTwo
+      change 4 ≤ L₀.card at hfour
+      omega
+  have hbar₀ : crossingBarred L₀ B = {B} :=
+    crossingBarred_eq_singleton_of_card_one hB hbar₀one
   have hZcMem : Zc ∈ L₀ := by
     rw [← lower_unique Z₀ hZ₀ hZ₀out]
     exact hZ₀
   have hZcOut : Zc ∉ crossingBarred L₀ B := by
     rw [← lower_unique Z₀ hZ₀ hZ₀out]
     exact hZ₀out
+  have hZcB : Zc ≠ B := by
+    intro h
+    apply hZcOut
+    rw [hbar₀, h]
+    simp
+  have hL₀eq : L₀ = {B, Zc} := by
+    apply Finset.Subset.antisymm
+    · intro Z hZ
+      by_cases hZbar : Z ∈ crossingBarred L₀ B
+      · rw [hbar₀] at hZbar
+        have : Z = B := by simpa using hZbar
+        simp [this]
+      · have := lower_unique Z hZ hZbar
+        simp [this]
+    · intro Z hZ
+      rcases Finset.mem_insert.mp hZ with h | h
+      · exact h ▸ hB
+      · have : Z = Zc := by simpa using h
+        exact this ▸ hZcMem
+  have hL₀card : L₀.card = 2 := by rw [hL₀eq]; simp [hZcB.symm]
+  have hP₀two : 2 ≤ (puncturedLower F e).card := by
+    rw [puncturedLower_card_eq_layerBelow_card]
+    change 2 ≤ L₀.card
+    omega
+  have hP₀shift : IsShifted (puncturedLower F e) k :=
+    isShifted_puncturedLower hF ⟨B, hB⟩
+  obtain ⟨m₁, m₂, hm₁, hm₂, _i, _j, _him₁, _him₂, _hjm₂, _hjm₁,
+      _hij, _hm₂repr, _himax, _hjmin⟩ :=
+    exists_gale_bottom_pair_with_boundary hP₀shift hP₀two
+  have heK : e ∈ initialSegment G k := initialSegment_mono G (by omega) heTop
+  have hm₁coord := layerBelow_m1_of_mem_initial hF ⟨B, hB⟩
+    (show k + 1 ≤ (usedGround F).card by change k + 1 ≤ G.card; omega) heK hm₁
+  change liftPuncturedSet m₁ = Zc at hm₁coord
+  have hm₂coord := layerBelow_m2_of_mem_initial hF ⟨B, hB⟩ hP₀two (by omega)
+    (show k + 2 ≤ (usedGround F).card by change k + 2 ≤ G.card; omega)
+    heK hm₁ hm₂
+  have hm₂below : liftPuncturedSet m₂ ∈ L₀ := by
+    change liftPuncturedSet m₂ ∈ layerBelow F e
+    exact Finset.mem_filter.mpr
+      ⟨mem_puncturedLower_iff.mp hm₂.1, by simp [liftPuncturedSet]⟩
+  have hm₂neZc : liftPuncturedSet m₂ ≠ Zc := by
+    intro hEq
+    apply hm₂.2.1
+    have := congrArg (punctureSet e) (hEq.trans hm₁coord.symm)
+    simpa using this
+  have hm₂eqB : liftPuncturedSet m₂ = B := by
+    rw [hL₀eq] at hm₂below
+    rcases Finset.mem_insert.mp hm₂below with h | h
+    · exact h
+    · have : liftPuncturedSet m₂ = Zc := by simpa using h
+      exact (hm₂neZc this).elim
+  have hBcoord :
+      B = (initialSegment G k).erase e ∪ groundPosition G (k + 2) := by
+    change liftPuncturedSet m₂ =
+      (initialSegment G k).erase e ∪ groundPosition G (k + 2) at hm₂coord
+    exact hm₂eqB.symm.trans hm₂coord
   let W := (initialSegment G (k + 1)).erase s.val
   have hWambient : W ∈ linkInnerArmAmbient G k s.val := by
     rw [linkInnerArmAmbient]
@@ -7178,8 +6869,9 @@ private theorem not_crossingFailure_of_rank_succ_eq_pred
       simp [hse.ne, hsK1]
     · simp [hxs]
   have htargetBar := crossingFailure_down_target_mem_crossingBarred hF hfail hW hWout hse hsW
-  rw [htarget] at htargetBar
-  exact hZcOut htargetBar
+  rw [htarget, hbar₀] at htargetBar
+  have hEq : Zc = B := by simpa using htargetBar
+  exact hZcB hEq
 
 /-! ### 8.3 The regime `e = k`: configurations (b) and (c) -/
 
@@ -7344,12 +7036,14 @@ private theorem not_crossingFailure_at_k_of_left_two
   let M₁ := initialSegment G k
   let M₂ := initialSegment G (k + 1) \ groundPosition G (k - 1)
   let N₁ := (initialSegment G (k + 1)).erase e
+  let N₂ := (initialSegment G k).erase e ∪ groundPosition G (k + 2)
   have heA : e ∈ A := (Finset.mem_filter.mp hA).2
   have heG : e ∈ G :=
     mem_usedGround_of_mem_family (Finset.mem_filter.mp hA).1 heA
   have heRank : groundRank G e = k - 1 := by
     change groundRank (usedGround F) e = k - 1
     omega
+  have hk : 1 ≤ k := by omega
   have heTop : e ∈ initialSegment G k :=
     mem_initialSegment_of_groundRank_lt heG (by omega)
   have hePrev : e ∉ initialSegment G (k - 1) := by
@@ -7419,66 +7113,49 @@ private theorem not_crossingFailure_at_k_of_left_two
     rw [hrow₁]
     rcases hT with hT | hT
     · obtain ⟨U, hU, rfl⟩ := Finset.mem_image.mp hT
-      exact Finset.mem_image.mpr ⟨U, by simp [yFamily, hU], rfl⟩
+      apply Finset.mem_image.mpr
+      refine ⟨U, ?_, rfl⟩
+      rw [yFamily]
+      exact Finset.mem_union_left _ (Finset.mem_union_right _ hU)
     · obtain ⟨U, hU, rfl⟩ := Finset.mem_image.mp hT
-      exact Finset.mem_image.mpr ⟨U, by simp [yFamily, hU], rfl⟩
-  let ii : Fin G.card := ⟨k - 3, by omega⟩
-  let i := G.orderEmbOfFin rfl ii
-  have hiG : i ∈ G := Finset.orderEmbOfFin_mem G rfl ii
-  have hiRank : groundRank G i = k - 3 := by
-    simpa [i, ii] using groundRank_orderEmbOfFin G ii
-  have hiTop : i ∈ initialSegment G (k - 2) :=
-    mem_initialSegment_of_groundRank_lt hiG (by omega)
-  have hs₁i : s₁.val ≤ i := by
-    apply le_of_not_gt
-    intro his
-    have hrank := groundRank_lt_groundRank_of_lt hiG
-      (initialSegment_subset G (k - 2) hs₁G) his
-    have hsRank := (Finset.mem_filter.mp hs₁G).2
-    omega
-  let Wq := (initialSegment G (k + 1)).erase i
+      apply Finset.mem_image.mpr
+      refine ⟨U, ?_, rfl⟩
+      rw [yFamily]
+      exact Finset.mem_union_right _ hU
+  let Wq := (initialSegment G (k + 1)).erase s₁.val
+  have hWqAmbient : Wq ∈ linkInnerArmAmbient G k s₁.val := by
+    rw [linkInnerArmAmbient]
+    exact Finset.mem_image.mpr
+      ⟨s₁.val, Finset.mem_filter.mpr ⟨hs₁G, le_rfl⟩, rfl⟩
   have hWqImage : Wq ∈
       (yInnerArm (G.erase e) (k - 1) s₁.val).image (fun X => insert e X) := by
-    rw [hInner₁, linkInnerArmAmbient]
-    exact Finset.mem_image.mpr ⟨i, Finset.mem_filter.mpr ⟨hiTop, hs₁i⟩, rfl⟩
+    rw [hInner₁]
+    exact hWqAmbient
   have hWq : Wq ∈ L₁ := arm_mem Wq (Or.inr hWqImage)
-  let iq₁ : Fin G.card := ⟨k + 1, by omega⟩
-  let q₁ := G.orderEmbOfFin rfl iq₁
-  have hq₁G : q₁ ∈ G := Finset.orderEmbOfFin_mem G rfl iq₁
-  have hq₁Rank : groundRank G q₁ = k + 1 := by
-    simpa [q₁, iq₁] using groundRank_orderEmbOfFin G iq₁
-  have hq₁Out : q₁ ∉ initialSegment G (k + 1) := by
-    intro h
-    have := (Finset.mem_filter.mp h).2
-    omega
-  have hq₁r₁ : q₁ ≤ r₁.val := by
-    apply le_of_not_gt
-    intro hrq
-    have hrank := groundRank_lt_groundRank_of_lt hr₁G hq₁G hrq
-    have hrLower : k + 1 ≤ groundRank G r₁.val := by
-      exact le_of_not_gt (fun h => hr₁Out (Finset.mem_filter.mpr ⟨hr₁G, h⟩))
-    omega
-  let Wp := insert e (insert q₁ (initialSegment G (k - 2)))
+  let Wp := insert e (insert r₁.val (initialSegment G (k - 2)))
+  have hWpAmbient : Wp ∈ linkOuterArmAmbient G k e r₁.val := by
+    rw [linkOuterArmAmbient]
+    exact Finset.mem_image.mpr
+      ⟨r₁.val, Finset.mem_filter.mpr ⟨hr₁G, hr₁Out, le_rfl⟩, rfl⟩
   have hWpImage : Wp ∈
       (yOuterArm (G.erase e) (k - 1) r₁.val).image (fun X => insert e X) := by
-    rw [hOuter₁, linkOuterArmAmbient]
-    exact Finset.mem_image.mpr
-      ⟨q₁, Finset.mem_filter.mpr ⟨hq₁G, hq₁Out, hq₁r₁⟩, rfl⟩
+    rw [hOuter₁]
+    exact hWpAmbient
   have hWp : Wp ∈ L₁ := arm_mem Wp (Or.inl hWpImage)
   have hM₁sub : M₁ ⊆ initialSegment G (k + 1) := initialSegment_mono G (by omega)
   have hM₂sub : M₂ ⊆ initialSegment G (k + 1) := Finset.sdiff_subset
-  have hq₁Wp : q₁ ∈ Wp := by simp [Wp]
-  have hWpM₁ : Wp ≠ M₁ := by intro h; exact hq₁Out (hM₁sub (h ▸ hq₁Wp))
-  have hWpM₂ : Wp ≠ M₂ := by intro h; exact hq₁Out (hM₂sub (h ▸ hq₁Wp))
-  have hiM₁ : i ∈ M₁ := initialSegment_mono G (by omega) hiTop
-  have hiNotPos : i ∉ groundPosition G (k - 1) := by
+  have hrWp : r₁.val ∈ Wp := by simp [Wp]
+  have hWpM₁ : Wp ≠ M₁ := by intro h; exact hr₁Out (hM₁sub (h ▸ hrWp))
+  have hWpM₂ : Wp ≠ M₂ := by intro h; exact hr₁Out (hM₂sub (h ▸ hrWp))
+  have hs₁M₁ : s₁.val ∈ M₁ := initialSegment_mono G (by omega) hs₁G
+  have hs₁NotPos : s₁.val ∉ groundPosition G (k - 1) := by
     intro h
-    exact (Finset.mem_sdiff.mp h).2 (initialSegment_mono G (by omega) hiTop)
-  have hiM₂ : i ∈ M₂ :=
-    Finset.mem_sdiff.mpr ⟨initialSegment_mono G (by omega) hiTop, hiNotPos⟩
-  have hiWq : i ∉ Wq := Finset.notMem_erase _ _
-  have hWqM₁ : Wq ≠ M₁ := by intro h; exact hiWq (h ▸ hiM₁)
-  have hWqM₂ : Wq ≠ M₂ := by intro h; exact hiWq (h ▸ hiM₂)
+    exact (Finset.mem_sdiff.mp h).2 (initialSegment_mono G (by omega) hs₁G)
+  have hs₁M₂ : s₁.val ∈ M₂ :=
+    Finset.mem_sdiff.mpr ⟨initialSegment_mono G (by omega) hs₁G, hs₁NotPos⟩
+  have hs₁Wq : s₁.val ∉ Wq := Finset.notMem_erase _ _
+  have hWqM₁ : Wq ≠ M₁ := by intro h; exact hs₁Wq (h ▸ hs₁M₁)
+  have hWqM₂ : Wq ≠ M₂ := by intro h; exact hs₁Wq (h ▸ hs₁M₂)
   have hWpOut : Wp ∉ crossingBarred L₁ A := by rw [hbar₁]; simp [hWpM₁, hWpM₂]
   have hWqOut : Wq ∉ crossingBarred L₁ A := by rw [hbar₁]; simp [hWqM₁, hWqM₂]
   let it : Fin G.card := ⟨k - 2, by omega⟩
@@ -7493,155 +7170,463 @@ private theorem not_crossingFailure_at_k_of_left_two
     intro h
     have := (Finset.mem_filter.mp h).2
     omega
-  have htq₁ : t ≠ q₁ := by
+  have htr : t ≠ r₁.val := by
     intro h
-    have hr := congrArg (groundRank G) h
+    exact hr₁Out (h ▸ initialSegment_mono G (by omega) htTop)
+  have htWp : t ∉ Wp := by simp [Wp, hte.ne, htr, htCore]
+  have hs₁e : s₁.val < e := by
+    apply lt_of_groundRank_lt_groundRank
+      (initialSegment_subset G (k - 2) hs₁G) heG
+    have := (Finset.mem_filter.mp hs₁G).2
     omega
-  have htWp : t ∉ Wp := by simp [Wp, hte.ne, htq₁, htCore]
-  have hie : i < e := lt_of_groundRank_lt_groundRank hiG heG (by omega)
-  have hiK1 : i ∈ initialSegment G (k + 1) :=
-    initialSegment_mono G (by omega) hiTop
-  have hTq : insert i (Wq.erase e) = N₁ := by
-    change insert i (((initialSegment G (k + 1)).erase i).erase e) =
+  have hs₁K1 : s₁.val ∈ initialSegment G (k + 1) :=
+    initialSegment_mono G (by omega) hs₁G
+  have hTq : insert s₁.val (Wq.erase e) = N₁ := by
+    change insert s₁.val (((initialSegment G (k + 1)).erase s₁.val).erase e) =
       (initialSegment G (k + 1)).erase e
     ext x
-    by_cases hxi : x = i
+    by_cases hxs : x = s₁.val
     · subst x
-      simp [hie.ne, hiK1]
-    · simp [hxi]
+      simp [hs₁e.ne, hs₁K1]
+    · simp [hxs]
   have hInsertT : insert t (initialSegment G (k - 2)) = initialSegment G (k - 1) := by
     have harith : k - 2 + 1 = k - 1 := by omega
     simpa [harith] using initialSegment_insert_eq_succ_of_top
       (G := G) (e := t) (j := k - 2) (by omega) (by simpa [harith] using htTop) htCore
-  have heCore : e ∉ initialSegment G (k - 2) := by
-    intro h
-    exact hePrev (initialSegment_mono G (by omega) h)
-  have heq₁ : e ≠ q₁ := by
-    intro h
-    have hr := congrArg (groundRank G) h
-    omega
-  let Tp := insert q₁ (initialSegment G (k - 1))
+  let Tp := insert r₁.val (initialSegment G (k - 1))
   have hTp : insert t (Wp.erase e) = Tp := by
-    have heInner : e ∉ insert q₁ (initialSegment G (k - 2)) := by
-      simp [heq₁, heCore]
-    change insert t ((insert e (insert q₁ (initialSegment G (k - 2)))).erase e) =
-      insert q₁ (initialSegment G (k - 1))
-    rw [Finset.erase_insert heInner, Finset.insert_comm t q₁, hInsertT]
-  have hTqBar := crossingFailure_down_target_mem_crossingBarred hF hfail hWq hWqOut hie hiWq
+    have heCore : e ∉ initialSegment G (k - 2) := by
+      intro h
+      exact hePrev (initialSegment_mono G (by omega) h)
+    have her : e ≠ r₁.val := r₁.property.symm
+    have heInner : e ∉ insert r₁.val (initialSegment G (k - 2)) := by
+      simp [her, heCore]
+    change insert t ((insert e (insert r₁.val (initialSegment G (k - 2)))).erase e) =
+      insert r₁.val (initialSegment G (k - 1))
+    rw [Finset.erase_insert heInner, Finset.insert_comm t r₁.val, hInsertT]
+  have hTqBar := crossingFailure_down_target_mem_crossingBarred hF hfail hWq hWqOut hs₁e hs₁Wq
   have hTpBar := crossingFailure_down_target_mem_crossingBarred hF hfail hWp hWpOut hte htWp
   rw [hTq] at hTqBar
   rw [hTp] at hTpBar
-  have hq₁Tp : q₁ ∈ Tp := Finset.mem_insert_self _ _
-  have hq₁N₁ : q₁ ∉ N₁ := by
+  have hrTp : r₁.val ∈ Tp := Finset.mem_insert_self _ _
+  have hrN₁ : r₁.val ∉ N₁ := by
     intro h
-    exact hq₁Out (Finset.mem_of_mem_erase h)
-  have hTpN₁ : Tp ≠ N₁ := by intro h; exact hq₁N₁ (h ▸ hq₁Tp)
-  have htargets : ({Tp, N₁} : Finset (Finset α)) ⊆ crossingBarred L₀ B := by
-    intro X hX
-    rcases Finset.mem_insert.mp hX with h | h
-    · exact h ▸ hTpBar
-    · have : X = N₁ := by simpa using h
-      exact this ▸ hTqBar
+    exact hr₁Out (initialSegment_mono G (by omega) (Finset.mem_of_mem_erase h))
+  have hTpN₁ : Tp ≠ N₁ := by intro h; exact hrN₁ (h ▸ hrTp)
   have hbar₀ge : 2 ≤ (crossingBarred L₀ B).card := by
-    have := Finset.card_le_card htargets
+    have hsub : ({Tp, N₁} : Finset (Finset α)) ⊆ crossingBarred L₀ B := by
+      intro X hX
+      rcases Finset.mem_insert.mp hX with h | h
+      · exact h ▸ hTpBar
+      · have : X = N₁ := by simpa using h
+        exact this ▸ hTqBar
+    have := Finset.card_le_card hsub
     simpa [hTpN₁] using this
   have hbar₀two : (crossingBarred L₀ B).card = 2 := by
     have hle := crossingBarred_card_le_two hB
     change (crossingBarred L₀ B).card ≤ 2 at hle
     omega
-  have hbar₀ : crossingBarred L₀ B = {Tp, N₁} := by
-    symm
-    apply Finset.eq_of_subset_of_card_le htargets
-    rw [hbar₀two]
-    simp [hTpN₁]
   obtain ⟨Y₀, hY₀, hbadRaw₀⟩ :=
     exists_cliqueSum_of_crossingBarred_card_two hB hbar₀two
+  have hbarRaw₀ : crossingBarred L₀ B = {B, Y₀} := crossingBarred_eq_pair_of_cliqueSum hbadRaw₀
   have hbadP₀ := raw_lower_cliqueSum_to_punctured hbadRaw₀
   obtain ⟨r₀, s₀, hr₀G, hr₀Out, hs₀G, hrow₀⟩ :=
     layerBelow_yFamily_arms_at_k hF ⟨B, hB⟩ heTop hePrev hbadP₀
+  change r₀.val ∈ G at hr₀G
+  change r₀.val ∉ initialSegment G (k + 2) at hr₀Out
   change s₀.val ∈ initialSegment G (k - 1) at hs₀G
   change L₀ =
     ({(initialSegment G (k + 1)).erase e,
         (initialSegment G k).erase e ∪ groundPosition G (k + 2)} ∪
       lowerOuterArmAtK G k r₀.val) ∪ lowerInnerArmAtK G k e s₀.val at hrow₀
-  have hs₀t : s₀.val ≤ t := by
-    apply le_of_not_gt
-    intro hts
-    have hrank := groundRank_lt_groundRank_of_lt htG
-      (initialSegment_subset G (k - 1) hs₀G) hts
-    have hsRank := (Finset.mem_filter.mp hs₀G).2
+  have hGcard3 : k + 3 ≤ G.card := by
+    have hrRank : k + 2 ≤ groundRank G r₀.val := by
+      exact le_of_not_gt (fun h => hr₀Out (Finset.mem_filter.mpr ⟨hr₀G, h⟩))
+    have := groundRank_lt_card_of_mem hr₀G
     omega
-  let Z := ((initialSegment G (k + 2)).erase e).erase t
+  have hP₀two : 2 ≤ (puncturedLower F e).card := by
+    rw [puncturedLower_card_eq_layerBelow_card]
+    exact hBelow
+  have hpairCoord₀ :
+      (B = N₁ ∧ Y₀ = N₂) ∨ (Y₀ = N₁ ∧ B = N₂) := by
+    rcases lemma2_universalPair_is_galeLeast
+        (isShifted_puncturedLower hF ⟨B, hB⟩) hbadP₀ with hBY | hYB
+    · left
+      rcases hBY with ⟨hLeast, hSecond⟩
+      have hBcoord := layerBelow_m1_of_mem_initial hF ⟨B, hB⟩
+        (show k + 1 ≤ (usedGround F).card by change k + 1 ≤ G.card; omega)
+        heTop hLeast
+      have hYcoord := layerBelow_m2_of_mem_initial hF ⟨B, hB⟩ hP₀two hk
+        (show k + 2 ≤ (usedGround F).card by change k + 2 ≤ G.card; omega)
+        heTop hLeast hSecond
+      change liftPuncturedSet (punctureSet e B) = N₁ at hBcoord
+      change liftPuncturedSet (punctureSet e Y₀) = N₂ at hYcoord
+      exact ⟨(lift_lower_puncture hB).symm.trans hBcoord,
+        (lift_lower_puncture hY₀).symm.trans hYcoord⟩
+    · right
+      rcases hYB with ⟨hLeast, hSecond⟩
+      have hYcoord := layerBelow_m1_of_mem_initial hF ⟨B, hB⟩
+        (show k + 1 ≤ (usedGround F).card by change k + 1 ≤ G.card; omega)
+        heTop hLeast
+      have hBcoord := layerBelow_m2_of_mem_initial hF ⟨B, hB⟩ hP₀two hk
+        (show k + 2 ≤ (usedGround F).card by change k + 2 ≤ G.card; omega)
+        heTop hLeast hSecond
+      change liftPuncturedSet (punctureSet e Y₀) = N₁ at hYcoord
+      change liftPuncturedSet (punctureSet e B) = N₂ at hBcoord
+      exact ⟨(lift_lower_puncture hY₀).symm.trans hYcoord,
+        (lift_lower_puncture hB).symm.trans hBcoord⟩
+  have hbar₀ : crossingBarred L₀ B = {N₁, N₂} := by
+    rw [hbarRaw₀]
+    rcases hpairCoord₀ with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> simp [Finset.pair_comm]
+  let Z := ((initialSegment G (k + 2)).erase e).erase s₀.val
   have hZinner : Z ∈ lowerInnerArmAtK G k e s₀.val := by
     rw [lowerInnerArmAtK]
     exact Finset.mem_image.mpr
-      ⟨t, Finset.mem_filter.mpr ⟨htTop, hs₀t⟩, rfl⟩
+      ⟨s₀.val, Finset.mem_filter.mpr ⟨hs₀G, le_rfl⟩, rfl⟩
   have hZ : Z ∈ L₀ := by rw [hrow₀]; exact Finset.mem_union_right _ hZinner
-  have htN₁ : t ∈ N₁ := Finset.mem_erase.mpr
-    ⟨hte.ne, initialSegment_mono G (by omega) htTop⟩
-  have htTp : t ∈ Tp := Finset.mem_insert_of_mem htTop
-  have htZ : t ∉ Z := Finset.notMem_erase _ _
-  have hZN₁ : Z ≠ N₁ := by intro h; exact htZ (h ▸ htN₁)
-  have hZTp : Z ≠ Tp := by intro h; exact htZ (h ▸ htTp)
-  have hZout : Z ∉ crossingBarred L₀ B := by rw [hbar₀]; simp [hZN₁, hZTp]
+  have hs₀N₁ : s₀.val ∈ N₁ := Finset.mem_erase.mpr
+    ⟨s₀.property, initialSegment_mono G (by omega) hs₀G⟩
+  have hs₀N₂ : s₀.val ∈ N₂ := Finset.mem_union_left _ (Finset.mem_erase.mpr
+    ⟨s₀.property, initialSegment_mono G (by omega) hs₀G⟩)
+  have hs₀Z : s₀.val ∉ Z := Finset.notMem_erase _ _
+  have hZN₁ : Z ≠ N₁ := by intro h; exact hs₀Z (h ▸ hs₀N₁)
+  have hZN₂ : Z ≠ N₂ := by intro h; exact hs₀Z (h ▸ hs₀N₂)
+  have hZout : Z ∉ crossingBarred L₀ B := by rw [hbar₀]; simp [hZN₁, hZN₂]
   let ip : Fin G.card := ⟨k, by omega⟩
+  let iq : Fin G.card := ⟨k + 1, by omega⟩
   let p := G.orderEmbOfFin rfl ip
+  let q := G.orderEmbOfFin rfl iq
   have hpG : p ∈ G := Finset.orderEmbOfFin_mem G rfl ip
+  have hqG : q ∈ G := Finset.orderEmbOfFin_mem G rfl iq
   have hpRank : groundRank G p = k := by
     simpa [p, ip] using groundRank_orderEmbOfFin G ip
+  have hqRank : groundRank G q = k + 1 := by
+    simpa [q, iq] using groundRank_orderEmbOfFin G iq
   have hep : e < p := lt_of_groundRank_lt_groundRank heG hpG (by omega)
   have hpTop : p ∈ initialSegment G (k + 2) :=
     mem_initialSegment_of_groundRank_lt hpG (by omega)
-  have hpt : p ≠ t := by
+  have hqTop : q ∈ initialSegment G (k + 2) :=
+    mem_initialSegment_of_groundRank_lt hqG (by omega)
+  have hpq : p ≠ q := by
     intro h
     have hr := congrArg (groundRank G) h
     omega
-  have hpq₁ : p ≠ q₁ := by
+  have hs₀Rank : groundRank G s₀.val < k - 1 := (Finset.mem_filter.mp hs₀G).2
+  have hps₀ : p ≠ s₀.val := by
     intro h
     have hr := congrArg (groundRank G) h
     omega
-  have hpZ : p ∈ Z := by simp [Z, hep.ne', hpt, hpTop]
-  have hpCore : p ∉ initialSegment G (k - 2) := by
+  have hqs₀ : q ≠ s₀.val := by
+    intro h
+    have hr := congrArg (groundRank G) h
+    omega
+  have hpZ : p ∈ Z := by simp [Z, hep.ne', hps₀, hpTop]
+  have hqZ : q ∈ Z := by
+    have heq : e ≠ q := by
+      intro h
+      have hr := congrArg (groundRank G) h
+      omega
+    simp [Z, heq.symm, hqs₀, hqTop]
+  let V := insert e (Z.erase p)
+  have hqV : q ∈ V := by simp [V, hpq.symm, hqZ]
+  have hqNotUpper : q ∉ initialSegment G (k + 1) := by
     intro h
     have := (Finset.mem_filter.mp h).2
     omega
-  have hInsertE : insert e (initialSegment G (k - 1)) = initialSegment G k := by
-    have harith : k - 1 + 1 = k := by omega
-    simpa [harith] using initialSegment_insert_eq_succ_of_top
-      (G := G) (e := e) (j := k - 1) (by omega)
-      (by simpa [harith] using heTop) hePrev
-  have hpK1 : p ∈ initialSegment G (k + 1) :=
-    mem_initialSegment_of_groundRank_lt hpG (by omega)
-  have hpNotK : p ∉ initialSegment G k := by
+  have hVM₁ : V ≠ M₁ := by
     intro h
-    have := (Finset.mem_filter.mp h).2
-    omega
-  have hInsertP : insert p (initialSegment G k) = initialSegment G (k + 1) :=
-    initialSegment_insert_eq_succ_of_top (by omega) hpK1 hpNotK
-  have hq₁Top : q₁ ∈ initialSegment G (k + 2) :=
-    mem_initialSegment_of_groundRank_lt hq₁G (by omega)
-  have hInsertQ : insert q₁ (initialSegment G (k + 1)) = initialSegment G (k + 2) :=
-    initialSegment_insert_eq_succ_of_top (by omega) hq₁Top hq₁Out
-  have hDecomp :
-      insert q₁ (insert p (insert e (insert t (initialSegment G (k - 2))))) =
-        initialSegment G (k + 2) := by
-    rw [hInsertT, hInsertE, hInsertP, hInsertQ]
-  have heTail : e ∉ insert t (initialSegment G (k - 2)) := by
-    simp [hte.ne', heCore]
-  have htarget : insert e (Z.erase p) = Wp := by
-    change insert e (((((initialSegment G (k + 2)).erase e).erase t).erase p)) =
-      insert e (insert q₁ (initialSegment G (k - 2)))
-    rw [← hDecomp]
-    rw [Finset.erase_insert_of_ne heq₁.symm,
-      Finset.erase_insert_of_ne hep.ne', Finset.erase_insert heTail,
-      Finset.erase_insert_of_ne htq₁.symm, Finset.erase_insert_of_ne hpt,
-      Finset.erase_insert htCore, Finset.erase_insert_of_ne hpq₁.symm,
-      Finset.erase_insert hpCore]
+    exact hqNotUpper (initialSegment_mono G (by omega) (h ▸ hqV))
+  have hVM₂ : V ≠ M₂ := by
+    intro h
+    exact hqNotUpper (Finset.sdiff_subset (h ▸ hqV))
   have hVbar := crossingFailure_up_source_mem_crossingBarred hF hfail hZ hZout hpZ hep
-  rw [htarget] at hVbar
-  exact hWpOut hVbar
+  change V ∈ crossingBarred L₁ A at hVbar
+  rw [hbar₁] at hVbar
+  simp [hVM₁, hVM₂] at hVbar
 
 /-! ### 8.4 The regime `e = k`: configuration (a) forces the exception -/
+
+/-- The collection step shared by the two middle regimes. The two containments
+and the canonical endpoint pair force the clique-sum exception. The graph assembly
+below is extracted from `cliqueSum_of_crossingFailure_at_k_of_barred_singletons`. -/
+private theorem cliqueSum_of_layer_containments
+    {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
+    {A B : Finset α} {e : α}
+    (hA : A ∈ layerAbove F e) (hB : B ∈ layerBelow F e)
+    (hAbove : 2 ≤ (layerAbove F e).card)
+    (hBelow : 2 ≤ (layerBelow F e).card)
+    (hpair : (A = initialSegment (usedGround F) k ∧
+        B = secondInitialSegment (usedGround F) k) ∨
+      (B = initialSegment (usedGround F) k ∧ A = secondInitialSegment (usedGround F) k))
+    (upper_repr : ∀ W : Finset α, W ∈ layerAbove F e → W ≠ A →
+      ∃ ξ ∈ initialSegment (usedGround F) (k - 1),
+        W = (initialSegment (usedGround F) (k + 1)).erase ξ)
+    (lower_repr : ∀ Z : Finset α, Z ∈ layerBelow F e → Z ≠ B →
+      ∃ ζ : α, ζ ∉ initialSegment (usedGround F) (k + 1) ∧
+        Z = insert ζ (initialSegment (usedGround F) (k - 1))) :
+    IsCliqueSum F
+      ⟨A, (Finset.mem_filter.mp hA).1⟩ ⟨B, (Finset.mem_filter.mp hB).1⟩ := by
+  let G := usedGround F
+  let L₁ := layerAbove F e
+  let L₀ := layerBelow F e
+  let C := initialSegment G (k - 1)
+  let U := initialSegment G (k + 1)
+  change ∀ W : Finset α, W ∈ L₁ → W ≠ A → ∃ ξ ∈ C, W = U.erase ξ at upper_repr
+  change ∀ Z : Finset α, Z ∈ L₀ → Z ≠ B → ∃ ζ : α, ζ ∉ U ∧ Z = insert ζ C
+    at lower_repr
+  have heA : e ∈ A := (Finset.mem_filter.mp hA).2
+  have heB : e ∉ B := (Finset.mem_filter.mp hB).2
+  have hAF : A ∈ F := (Finset.mem_filter.mp hA).1
+  have hBF : B ∈ F := (Finset.mem_filter.mp hB).1
+  have hAcard : A.card = k := hF.2.1 A hAF
+  have hBcard : B.card = k := hF.2.1 B hBF
+  have hk : 1 ≤ k := by
+    have := Finset.one_le_card.mpr ⟨e, heA⟩
+    omega
+  have hGcard : k ≤ G.card := by
+    have h := Finset.card_le_card (mem_usedGround_of_mem_family hAF)
+    change A.card ≤ G.card at h
+    omega
+  have hCcard : C.card = k - 1 := card_initialSegment_of_le (by omega)
+  have hInter : A ∩ B = C := by
+    rcases hpair with ⟨h₁, h₂⟩ | ⟨h₂, h₁⟩
+    · rw [h₁, h₂]; exact initialSegment_inter_secondInitialSegment G k
+    · rw [h₁, h₂, Finset.inter_comm]; exact initialSegment_inter_secondInitialSegment G k
+  have hUnion : A ∪ B = U := by
+    rcases hpair with ⟨h₁, h₂⟩ | ⟨h₂, h₁⟩
+    · rw [h₁, h₂]; exact initialSegment_union_secondInitialSegment G k
+    · rw [h₁, h₂, Finset.union_comm]; exact initialSegment_union_secondInitialSegment G k
+  have hCsubA : C ⊆ A := hInter ▸ Finset.inter_subset_left
+  have hCsubB : C ⊆ B := hInter ▸ Finset.inter_subset_right
+  have heC : e ∉ C := fun h => heB (hCsubB h)
+  have hAform : A = insert e C := by
+    symm
+    apply Finset.eq_of_subset_of_card_le (Finset.insert_subset heA hCsubA)
+    rw [Finset.card_insert_of_notMem heC, hCcard, hAcard]
+    omega
+  have hdiffCard : (B \ C).card = 1 := by
+    rw [Finset.card_sdiff_of_subset hCsubB, hBcard, hCcard]
+    omega
+  obtain ⟨γ, hdiff⟩ := Finset.card_eq_one.mp hdiffCard
+  have hγdiff : γ ∈ B \ C := by simp [hdiff]
+  have hγB : γ ∈ B := (Finset.mem_sdiff.mp hγdiff).1
+  have hγC : γ ∉ C := (Finset.mem_sdiff.mp hγdiff).2
+  have heγ : e ≠ γ := by intro h; subst γ; exact heB hγB
+  have hBeq : B = insert γ C := by
+    have h := Finset.sdiff_union_of_subset hCsubB
+    rw [hdiff] at h
+    simpa using h.symm
+  have hUform : U = insert γ (insert e C) := by
+    rw [← hUnion, hAform, hBeq]
+    ext x
+    simp only [Finset.mem_union, Finset.mem_insert]
+    tauto
+  have hUcard : U.card = k + 1 := by
+    rw [hUform, Finset.card_insert_of_notMem (by simp [heγ.symm, hγC]),
+      Finset.card_insert_of_notMem heC, hCcard]
+    omega
+  obtain ⟨W₀, hW₀, hW₀out⟩ := exists_mem_not_crossingBarred hA hAbove
+  obtain ⟨Z₀, hZ₀, hZ₀out⟩ := exists_mem_not_crossingBarred hB hBelow
+  have hW₀A : W₀ ≠ A := by
+    intro h
+    exact hW₀out (mem_crossingBarred_iff.mpr ⟨hW₀, Or.inl h⟩)
+  have hZ₀B : Z₀ ≠ B := by
+    intro h
+    exact hZ₀out (mem_crossingBarred_iff.mpr ⟨hZ₀, Or.inl h⟩)
+  have hZ₀A : Z₀ ≠ A := by
+    intro h
+    exact (Finset.mem_filter.mp hZ₀).2 (h ▸ heA)
+  have hW₀B : W₀ ≠ B := by
+    intro h
+    exact heB (h ▸ (Finset.mem_filter.mp hW₀).2)
+  let AV : ExchangeV F := ⟨A, hAF⟩
+  let BV : ExchangeV F := ⟨B, hBF⟩
+  let WV : ExchangeV F := ⟨W₀, (Finset.mem_filter.mp hW₀).1⟩
+  let ZV : ExchangeV F := ⟨Z₀, (Finset.mem_filter.mp hZ₀).1⟩
+  have hAB : AV ≠ BV := by
+    intro h
+    have hval : A = B := by simpa [AV, BV] using congrArg Subtype.val h
+    exact heB (hval ▸ heA)
+  have common_lower_adj {X Y : Finset α} (hXF : X ∈ F) (hYF : Y ∈ F)
+      (hCX : C ⊆ X) (hCY : C ⊆ Y) (hXY : X ≠ Y) :
+      (exchangeGraph F).Adj (⟨X, hXF⟩ : ExchangeV F) ⟨Y, hYF⟩ := by
+    apply exchangeGraph_adj_of_common_lowerCover hXF hYF hCX hCY
+    · rw [hF.2.1 X hXF, hCcard]
+      omega
+    · rw [hF.2.1 Y hYF, hCcard]
+      omega
+    · exact hXY
+  have common_upper_adj {X Y : Finset α} (hXF : X ∈ F) (hYF : Y ∈ F)
+      (hXU : X ⊆ U) (hYU : Y ⊆ U) (hXY : X ≠ Y) :
+      (exchangeGraph F).Adj (⟨X, hXF⟩ : ExchangeV F) ⟨Y, hYF⟩ := by
+    apply exchangeGraph_adj_of_common_upperCover hXF hYF hXU hYU
+    · rw [hUcard, hF.2.1 X hXF]
+    · rw [hUcard, hF.2.1 Y hYF]
+    · exact hXY
+  have hAsubU : A ⊆ U := hUnion ▸ Finset.subset_union_left
+  have hBsubU : B ⊆ U := hUnion ▸ Finset.subset_union_right
+  have hAuniv : (exchangeGraph F).IsUniversalVertex AV := by
+    intro X hXA
+    by_cases heX : e ∈ X.val
+    · have hXL₁ : X.val ∈ L₁ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
+      have hXneA : X.val ≠ A := by
+        intro h
+        apply hXA
+        apply Subtype.ext
+        simpa [AV] using h
+      obtain ⟨ξ, hξC, hXrepr⟩ := upper_repr X.val hXL₁ hXneA
+      apply common_upper_adj hAF X.prop hAsubU
+        (by rw [hXrepr]; exact Finset.erase_subset _ _)
+      intro h
+      apply hXA
+      apply Subtype.ext
+      simpa [AV] using h.symm
+    · have hXL₀ : X.val ∈ L₀ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
+      by_cases hXeqB : X.val = B
+      · apply common_lower_adj hAF X.prop
+          (by rw [hAform]; exact Finset.subset_insert _ _)
+          (by rw [hXeqB]; exact hCsubB)
+        intro h
+        apply hXA
+        apply Subtype.ext
+        simpa [AV] using h.symm
+      · obtain ⟨ζ, heζ, hXrepr⟩ := lower_repr X.val hXL₀ hXeqB
+        apply common_lower_adj hAF X.prop
+          (by rw [hAform]; exact Finset.subset_insert _ _)
+          (by rw [hXrepr]; exact Finset.subset_insert _ _)
+        intro h
+        apply hXA
+        apply Subtype.ext
+        simpa [AV] using h.symm
+  have hBuniv : (exchangeGraph F).IsUniversalVertex BV := by
+    intro X hXB
+    by_cases heX : e ∈ X.val
+    · have hXL₁ : X.val ∈ L₁ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
+      by_cases hXeqA : X.val = A
+      · apply common_upper_adj hBF X.prop hBsubU (by rw [hXeqA]; exact hAsubU)
+        intro h
+        apply hXB
+        apply Subtype.ext
+        simpa [BV] using h.symm
+      · obtain ⟨ξ, hξC, hXrepr⟩ := upper_repr X.val hXL₁ hXeqA
+        apply common_upper_adj hBF X.prop hBsubU
+          (by rw [hXrepr]; exact Finset.erase_subset _ _)
+        intro h
+        apply hXB
+        apply Subtype.ext
+        simpa [BV] using h.symm
+    · have hXL₀ : X.val ∈ L₀ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
+      have hXneB : X.val ≠ B := by
+        intro h
+        apply hXB
+        apply Subtype.ext
+        simpa [BV] using h
+      obtain ⟨ζ, heζ, hXrepr⟩ := lower_repr X.val hXL₀ hXneB
+      apply common_lower_adj hBF X.prop hCsubB
+        (by rw [hXrepr]; exact Finset.subset_insert _ _)
+      intro h
+      apply hXB
+      apply Subtype.ext
+      simpa [BV] using h.symm
+  refine ⟨hAB, hAuniv, hBuniv, (fun X => decide (e ∈ X.val)), ?_, ?_, ?_⟩
+  · refine ⟨WV, ?_, ?_, ?_⟩
+    · exact fun h => hW₀A (congrArg Subtype.val h)
+    · exact fun h => hW₀B (congrArg Subtype.val h)
+    · simp [WV, (Finset.mem_filter.mp hW₀).2]
+  · refine ⟨ZV, ?_, ?_, ?_⟩
+    · exact fun h => hZ₀A (congrArg Subtype.val h)
+    · exact fun h => hZ₀B (congrArg Subtype.val h)
+    · simp [ZV, (Finset.mem_filter.mp hZ₀).2]
+  · intro X Y hXA hXB hYA hYB hXY
+    have hXneA : X.val ≠ A := by
+      intro h; apply hXA; apply Subtype.ext; simpa [AV] using h
+    have hXneB : X.val ≠ B := by
+      intro h; apply hXB; apply Subtype.ext; simpa [BV] using h
+    have hYneA : Y.val ≠ A := by
+      intro h; apply hYA; apply Subtype.ext; simpa [AV] using h
+    have hYneB : Y.val ≠ B := by
+      intro h; apply hYB; apply Subtype.ext; simpa [BV] using h
+    by_cases heX : e ∈ X.val <;> by_cases heY : e ∈ Y.val
+    · have hXL₁ : X.val ∈ L₁ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
+      have hYL₁ : Y.val ∈ L₁ := Finset.mem_filter.mpr ⟨Y.prop, heY⟩
+      obtain ⟨ξ, hξC, hXrepr⟩ := upper_repr X.val hXL₁ hXneA
+      obtain ⟨η, hηC, hYrepr⟩ := upper_repr Y.val hYL₁ hYneA
+      have hAdj := common_upper_adj X.prop Y.prop
+        (by rw [hXrepr]; exact Finset.erase_subset _ _)
+        (by rw [hYrepr]; exact Finset.erase_subset _ _)
+        (fun h => hXY (Subtype.ext h))
+      simp [heX, heY, hAdj]
+    · have hXL₁ : X.val ∈ L₁ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
+      have hYL₀ : Y.val ∈ L₀ := Finset.mem_filter.mpr ⟨Y.prop, heY⟩
+      obtain ⟨ξ, hξC, hXrepr⟩ := upper_repr X.val hXL₁ hXneA
+      obtain ⟨ζ, heζ, hYrepr⟩ := lower_repr Y.val hYL₀ hYneB
+      have hζγ : ζ ≠ γ := by
+        intro h
+        apply hYneB
+        rw [hYrepr, hBeq, h]
+      have heXdiff : e ∈ X.val \ Y.val := Finset.mem_sdiff.mpr ⟨heX, heY⟩
+      have hγX : γ ∈ X.val := by
+        rw [hXrepr, hUform]
+        exact Finset.mem_erase.mpr
+          ⟨fun h => hγC (h ▸ hξC), Finset.mem_insert_self _ _⟩
+      have hγY : γ ∉ Y.val := by rw [hYrepr]; simp [hζγ.symm, hγC]
+      have hγdiff : γ ∈ X.val \ Y.val := Finset.mem_sdiff.mpr ⟨hγX, hγY⟩
+      have heγne : e ≠ γ := heγ
+      have htwo : 2 ≤ (X.val \ Y.val).card := by
+        have := Finset.one_lt_card.mpr ⟨e, heXdiff, γ, hγdiff, heγne⟩
+        omega
+      have hnotAdj : ¬(exchangeGraph F).Adj X Y := by
+        intro hAdj
+        simp only [exchangeGraph, SimpleGraph.fromRel_adj] at hAdj
+        have hcardEq : X.val.card = Y.val.card :=
+          (hF.2.1 X.val X.prop).trans (hF.2.1 Y.val Y.prop).symm
+        have hsymm : (X.val ∆ Y.val).card = 2 := by
+          rcases hAdj.2 with h | h
+          · exact h
+          · simpa [symmDiff_comm] using h
+        have hone := (card_symmDiff_eq_two_iff hcardEq).mp hsymm
+        omega
+      simp [heX, heY, hnotAdj]
+    · have hXL₀ : X.val ∈ L₀ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
+      have hYL₁ : Y.val ∈ L₁ := Finset.mem_filter.mpr ⟨Y.prop, heY⟩
+      obtain ⟨ζ, heζ, hXrepr⟩ := lower_repr X.val hXL₀ hXneB
+      obtain ⟨ξ, hξC, hYrepr⟩ := upper_repr Y.val hYL₁ hYneA
+      have hζγ : ζ ≠ γ := by
+        intro h
+        apply hXneB
+        rw [hXrepr, hBeq, h]
+      have heYdiff : e ∈ Y.val \ X.val := Finset.mem_sdiff.mpr ⟨heY, heX⟩
+      have hγY : γ ∈ Y.val := by
+        rw [hYrepr, hUform]
+        exact Finset.mem_erase.mpr
+          ⟨fun h => hγC (h ▸ hξC), Finset.mem_insert_self _ _⟩
+      have hγX : γ ∉ X.val := by rw [hXrepr]; simp [hζγ.symm, hγC]
+      have hγdiff : γ ∈ Y.val \ X.val := Finset.mem_sdiff.mpr ⟨hγY, hγX⟩
+      have heγne : e ≠ γ := heγ
+      have htwo : 2 ≤ (Y.val \ X.val).card := by
+        have := Finset.one_lt_card.mpr ⟨e, heYdiff, γ, hγdiff, heγne⟩
+        omega
+      have hnotAdj : ¬(exchangeGraph F).Adj X Y := by
+        intro hAdj
+        simp only [exchangeGraph, SimpleGraph.fromRel_adj] at hAdj
+        have hcardEq : Y.val.card = X.val.card :=
+          (hF.2.1 Y.val Y.prop).trans (hF.2.1 X.val X.prop).symm
+        have hsymm : (Y.val ∆ X.val).card = 2 := by
+          rcases hAdj.2 with h | h
+          · simpa [symmDiff_comm] using h
+          · exact h
+        have hone := (card_symmDiff_eq_two_iff hcardEq).mp hsymm
+        omega
+      simp [heX, heY, hnotAdj]
+    · have hXL₀ : X.val ∈ L₀ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
+      have hYL₀ : Y.val ∈ L₀ := Finset.mem_filter.mpr ⟨Y.prop, heY⟩
+      obtain ⟨ζ, heζ, hXrepr⟩ := lower_repr X.val hXL₀ hXneB
+      obtain ⟨η, heη, hYrepr⟩ := lower_repr Y.val hYL₀ hYneB
+      have hAdj := common_lower_adj X.prop Y.prop
+        (by rw [hXrepr]; exact Finset.subset_insert _ _)
+        (by rw [hYrepr]; exact Finset.subset_insert _ _)
+        (fun h => hXY (Subtype.ext h))
+      simp [heX, heY, hAdj]
 
 private theorem cliqueSum_of_crossingFailure_at_k_of_barred_singletons
     {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
@@ -8077,214 +8062,25 @@ private theorem cliqueSum_of_crossingFailure_at_k_of_barred_singletons
       · exact Or.inr ⟨hxξ, Or.inl rfl⟩
       · exact Or.inl rfl
       · exact Or.inr ⟨hxξ, Or.inr hxC⟩
-  have hZ₀B : Z₀ ≠ B := by
-    intro h
-    apply hZ₀out
-    rw [hbar₀, h]
-    simp
-  have hZ₀A : Z₀ ≠ A := by
-    intro h
-    exact (Finset.mem_filter.mp hZ₀).2 (h ▸ heA)
-  have hW₀B : W₀ ≠ B := by
-    intro h
-    exact heB (h ▸ (Finset.mem_filter.mp hW₀).2)
-  let AV : ExchangeV F := ⟨A, hAF⟩
-  let BV : ExchangeV F := ⟨B, hBF⟩
-  let WV : ExchangeV F := ⟨W₀, (Finset.mem_filter.mp hW₀).1⟩
-  let ZV : ExchangeV F := ⟨Z₀, (Finset.mem_filter.mp hZ₀).1⟩
-  have hAB : AV ≠ BV := by
-    intro h
-    have hval : A = B := by simpa [AV, BV] using congrArg Subtype.val h
-    exact heB (hval ▸ heA)
-  have common_lower_adj {X Y : Finset α} (hXF : X ∈ F) (hYF : Y ∈ F)
-      (hCX : C ⊆ X) (hCY : C ⊆ Y) (hXY : X ≠ Y) :
-      (exchangeGraph F).Adj (⟨X, hXF⟩ : ExchangeV F) ⟨Y, hYF⟩ := by
-    apply exchangeGraph_adj_of_common_lowerCover hXF hYF hCX hCY
-    · rw [hF.2.1 X hXF, hCcard]
-      omega
-    · rw [hF.2.1 Y hYF, hCcard]
-      omega
-    · exact hXY
-  have common_upper_adj {X Y : Finset α} (hXF : X ∈ F) (hYF : Y ∈ F)
-      (hXU : X ⊆ U) (hYU : Y ⊆ U) (hXY : X ≠ Y) :
-      (exchangeGraph F).Adj (⟨X, hXF⟩ : ExchangeV F) ⟨Y, hYF⟩ := by
-    apply exchangeGraph_adj_of_common_upperCover hXF hYF hXU hYU
-    · rw [hUcard, hF.2.1 X hXF]
-    · rw [hUcard, hF.2.1 Y hYF]
-    · exact hXY
-  have hCsubI : C ⊆ I := initialSegment_mono G (by omega)
-  have hIsubU : I ⊆ U := initialSegment_mono G (by omega)
-  have hCsubU : C ⊆ U := hCsubI.trans hIsubU
-  have hAsubU : A ⊆ U := hAeq ▸ hIsubU
-  have hBsubU : B ⊆ U := by
-    rw [hBeq, hUform]
-    intro x hx
-    simp only [Finset.mem_insert] at hx ⊢
-    rcases hx with rfl | hx
-    · exact Or.inl rfl
-    · exact Or.inr (Or.inr hx)
-  have hAuniv : (exchangeGraph F).IsUniversalVertex AV := by
-    intro X hXA
-    by_cases heX : e ∈ X.val
-    · have hXL₁ : X.val ∈ L₁ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
-      have hXneA : X.val ≠ A := by
-        intro h
-        apply hXA
-        apply Subtype.ext
-        simpa [AV] using h
-      obtain ⟨ξ, hξC, hXrepr⟩ := upper_repr X.val hXL₁ hXneA
-      apply common_upper_adj hAF X.prop hAsubU
-        (by rw [hXrepr]; exact Finset.erase_subset _ _)
-      intro h
-      apply hXA
-      apply Subtype.ext
-      simpa [AV] using h.symm
-    · have hXL₀ : X.val ∈ L₀ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
-      by_cases hXeqB : X.val = B
-      · apply common_lower_adj hAF X.prop
-          (by rw [hAeq, ← hInsertE]; exact Finset.subset_insert _ _)
-          (by rw [hXeqB]; exact hCsubB)
-        intro h
-        apply hXA
-        apply Subtype.ext
-        simpa [AV] using h.symm
-      · obtain ⟨ζ, heζ, hXrepr⟩ := lower_repr X.val hXL₀ hXeqB
-        apply common_lower_adj hAF X.prop
-          (by rw [hAeq, ← hInsertE]; exact Finset.subset_insert _ _)
-          (by rw [hXrepr]; exact Finset.subset_insert _ _)
-        intro h
-        apply hXA
-        apply Subtype.ext
-        simpa [AV] using h.symm
-  have hBuniv : (exchangeGraph F).IsUniversalVertex BV := by
-    intro X hXB
-    by_cases heX : e ∈ X.val
-    · have hXL₁ : X.val ∈ L₁ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
-      by_cases hXeqA : X.val = A
-      · apply common_upper_adj hBF X.prop hBsubU (by rw [hXeqA]; exact hAsubU)
-        intro h
-        apply hXB
-        apply Subtype.ext
-        simpa [BV] using h.symm
-      · obtain ⟨ξ, hξC, hXrepr⟩ := upper_repr X.val hXL₁ hXeqA
-        apply common_upper_adj hBF X.prop hBsubU
-          (by rw [hXrepr]; exact Finset.erase_subset _ _)
-        intro h
-        apply hXB
-        apply Subtype.ext
-        simpa [BV] using h.symm
-    · have hXL₀ : X.val ∈ L₀ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
-      have hXneB : X.val ≠ B := by
-        intro h
-        apply hXB
-        apply Subtype.ext
-        simpa [BV] using h
-      obtain ⟨ζ, heζ, hXrepr⟩ := lower_repr X.val hXL₀ hXneB
-      apply common_lower_adj hBF X.prop hCsubB
-        (by rw [hXrepr]; exact Finset.subset_insert _ _)
-      intro h
-      apply hXB
-      apply Subtype.ext
-      simpa [BV] using h.symm
-  refine ⟨hAB, hAuniv, hBuniv, (fun X => decide (e ∈ X.val)), ?_, ?_, ?_⟩
-  · refine ⟨WV, ?_, ?_, ?_⟩
-    · exact fun h => hW₀A (congrArg Subtype.val h)
-    · exact fun h => hW₀B (congrArg Subtype.val h)
-    · simp [WV, (Finset.mem_filter.mp hW₀).2]
-  · refine ⟨ZV, ?_, ?_, ?_⟩
-    · exact fun h => hZ₀A (congrArg Subtype.val h)
-    · exact fun h => hZ₀B (congrArg Subtype.val h)
-    · simp [ZV, (Finset.mem_filter.mp hZ₀).2]
-  · intro X Y hXA hXB hYA hYB hXY
-    have hXneA : X.val ≠ A := by
-      intro h; apply hXA; apply Subtype.ext; simpa [AV] using h
-    have hXneB : X.val ≠ B := by
-      intro h; apply hXB; apply Subtype.ext; simpa [BV] using h
-    have hYneA : Y.val ≠ A := by
-      intro h; apply hYA; apply Subtype.ext; simpa [AV] using h
-    have hYneB : Y.val ≠ B := by
-      intro h; apply hYB; apply Subtype.ext; simpa [BV] using h
-    by_cases heX : e ∈ X.val <;> by_cases heY : e ∈ Y.val
-    · have hXL₁ : X.val ∈ L₁ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
-      have hYL₁ : Y.val ∈ L₁ := Finset.mem_filter.mpr ⟨Y.prop, heY⟩
-      obtain ⟨ξ, hξC, hXrepr⟩ := upper_repr X.val hXL₁ hXneA
-      obtain ⟨η, hηC, hYrepr⟩ := upper_repr Y.val hYL₁ hYneA
-      have hAdj := common_upper_adj X.prop Y.prop
-        (by rw [hXrepr]; exact Finset.erase_subset _ _)
-        (by rw [hYrepr]; exact Finset.erase_subset _ _)
-        (fun h => hXY (Subtype.ext h))
-      simp [heX, heY, hAdj]
-    · have hXL₁ : X.val ∈ L₁ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
-      have hYL₀ : Y.val ∈ L₀ := Finset.mem_filter.mpr ⟨Y.prop, heY⟩
-      obtain ⟨ξ, hξC, hXrepr⟩ := upper_repr X.val hXL₁ hXneA
-      obtain ⟨ζ, heζ, hYrepr⟩ := lower_repr Y.val hYL₀ hYneB
-      have hζγ : ζ ≠ γ := by
-        intro h
-        apply hYneB
-        rw [hYrepr, hBeq, h]
-      have heXdiff : e ∈ X.val \ Y.val := Finset.mem_sdiff.mpr ⟨heX, heY⟩
-      have hγX : γ ∈ X.val := by
-        rw [hXrepr, hUform]
-        exact Finset.mem_erase.mpr
-          ⟨fun h => hγC (h ▸ hξC), Finset.mem_insert_self _ _⟩
-      have hγY : γ ∉ Y.val := by rw [hYrepr]; simp [hζγ.symm, hγC]
-      have hγdiff : γ ∈ X.val \ Y.val := Finset.mem_sdiff.mpr ⟨hγX, hγY⟩
-      have heγne : e ≠ γ := heγ.ne
-      have htwo : 2 ≤ (X.val \ Y.val).card := by
-        have := Finset.one_lt_card.mpr ⟨e, heXdiff, γ, hγdiff, heγne⟩
-        omega
-      have hnotAdj : ¬(exchangeGraph F).Adj X Y := by
-        intro hAdj
-        simp only [exchangeGraph, SimpleGraph.fromRel_adj] at hAdj
-        have hcardEq : X.val.card = Y.val.card :=
-          (hF.2.1 X.val X.prop).trans (hF.2.1 Y.val Y.prop).symm
-        have hsymm : (X.val ∆ Y.val).card = 2 := by
-          rcases hAdj.2 with h | h
-          · exact h
-          · simpa [symmDiff_comm] using h
-        have hone := (card_symmDiff_eq_two_iff hcardEq).mp hsymm
-        omega
-      simp [heX, heY, hnotAdj]
-    · have hXL₀ : X.val ∈ L₀ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
-      have hYL₁ : Y.val ∈ L₁ := Finset.mem_filter.mpr ⟨Y.prop, heY⟩
-      obtain ⟨ζ, heζ, hXrepr⟩ := lower_repr X.val hXL₀ hXneB
-      obtain ⟨ξ, hξC, hYrepr⟩ := upper_repr Y.val hYL₁ hYneA
-      have hζγ : ζ ≠ γ := by
-        intro h
-        apply hXneB
-        rw [hXrepr, hBeq, h]
-      have heYdiff : e ∈ Y.val \ X.val := Finset.mem_sdiff.mpr ⟨heY, heX⟩
-      have hγY : γ ∈ Y.val := by
-        rw [hYrepr, hUform]
-        exact Finset.mem_erase.mpr
-          ⟨fun h => hγC (h ▸ hξC), Finset.mem_insert_self _ _⟩
-      have hγX : γ ∉ X.val := by rw [hXrepr]; simp [hζγ.symm, hγC]
-      have hγdiff : γ ∈ Y.val \ X.val := Finset.mem_sdiff.mpr ⟨hγY, hγX⟩
-      have heγne : e ≠ γ := heγ.ne
-      have htwo : 2 ≤ (Y.val \ X.val).card := by
-        have := Finset.one_lt_card.mpr ⟨e, heYdiff, γ, hγdiff, heγne⟩
-        omega
-      have hnotAdj : ¬(exchangeGraph F).Adj X Y := by
-        intro hAdj
-        simp only [exchangeGraph, SimpleGraph.fromRel_adj] at hAdj
-        have hcardEq : Y.val.card = X.val.card :=
-          (hF.2.1 Y.val Y.prop).trans (hF.2.1 X.val X.prop).symm
-        have hsymm : (Y.val ∆ X.val).card = 2 := by
-          rcases hAdj.2 with h | h
-          · simpa [symmDiff_comm] using h
-          · exact h
-        have hone := (card_symmDiff_eq_two_iff hcardEq).mp hsymm
-        omega
-      simp [heX, heY, hnotAdj]
-    · have hXL₀ : X.val ∈ L₀ := Finset.mem_filter.mpr ⟨X.prop, heX⟩
-      have hYL₀ : Y.val ∈ L₀ := Finset.mem_filter.mpr ⟨Y.prop, heY⟩
-      obtain ⟨ζ, heζ, hXrepr⟩ := lower_repr X.val hXL₀ hXneB
-      obtain ⟨η, heη, hYrepr⟩ := lower_repr Y.val hYL₀ hYneB
-      have hAdj := common_lower_adj X.prop Y.prop
-        (by rw [hXrepr]; exact Finset.subset_insert _ _)
-        (by rw [hYrepr]; exact Finset.subset_insert _ _)
-        (fun h => hXY (Subtype.ext h))
-      simp [heX, heY, hAdj]
+  apply cliqueSum_of_layer_containments hF hA hB hAbove hBelow
+    (Or.inl ⟨hAeq, hBeqM₂⟩) upper_repr
+  intro Z hZ hZB
+  obtain ⟨ζ, heζ, hZrepr⟩ := lower_repr Z hZ hZB
+  refine ⟨ζ, ?_, hZrepr⟩
+  have hζG : ζ ∈ G := mem_usedGround_of_mem_family
+    (Finset.mem_filter.mp hZ).1 (hZrepr ▸ Finset.mem_insert_self _ _)
+  have hζNotI : ζ ∉ I := by
+    intro hζI
+    have hRank := groundRank_lt_groundRank_of_lt heG hζG heζ
+    have := (Finset.mem_filter.mp hζI).2
+    omega
+  change ζ ∉ U
+  rw [← hInsertGamma]
+  intro hζU
+  rcases Finset.mem_insert.mp hζU with hζγ | hζI
+  · apply hZB
+    rw [hZrepr, hBeq, hζγ]
+  · exact hζNotI hζI
 
 /-- The middle regime: the two barred-card choices on each side give exactly configurations
 (a)--(c).  The sole non-contradictory configuration forces the excluded clique-sum. -/
@@ -8310,593 +8106,645 @@ private theorem not_crossingFailure_at_k
   · exact not_crossingFailure_at_k_of_left_two
       hF hA hB hAbove hBelow hpos hbar₁two
 
-/-! ### 8.5 Canonical finite-ground relabelling
+/-! ### 8.5 Direct upper regimes -/
 
-The public lemma is polymorphic in the ambient order, whereas `dualSet` deliberately lives on
-`Fin n`.  We therefore relabel the finite ground actually used by the family with its increasing
-enumeration.  No ambient point outside that ground enters the relabelled family. -/
-
-private def groundIndexSet (G : Finset α) (X : Finset α) : Finset (Fin G.card) :=
-  (X.subtype fun x => x ∈ G).map (G.orderIsoOfFin rfl).symm.toEmbedding
-
-private def groundLiftSet (G : Finset α) (X : Finset (Fin G.card)) : Finset α :=
-  X.map (G.orderEmbOfFin rfl).toEmbedding
-
-private def groundIndexFamily (G : Finset α) (F : Finset (Finset α)) :
-    Finset (Finset (Fin G.card)) :=
-  F.image (groundIndexSet G)
-
-@[simp] private theorem mem_groundIndexSet_iff (G : Finset α) (X : Finset α)
-    (i : Fin G.card) :
-    i ∈ groundIndexSet G X ↔ G.orderEmbOfFin rfl i ∈ X := by
-  simp [groundIndexSet]
-
-@[simp] private theorem mem_groundLiftSet_iff (G : Finset α) (X : Finset (Fin G.card))
-    (x : α) :
-    x ∈ groundLiftSet G X ↔
-      ∃ i ∈ X, G.orderEmbOfFin rfl i = x := by
-  simp [groundLiftSet]
-
-@[simp] private theorem orderEmb_mem_groundLiftSet_iff (G : Finset α)
-    (X : Finset (Fin G.card)) (i : Fin G.card) :
-    G.orderEmbOfFin rfl i ∈ groundLiftSet G X ↔ i ∈ X := by
-  simp [groundLiftSet]
-
-private theorem groundLiftSet_groundIndexSet_of_subset (G : Finset α) (X : Finset α)
-    (hXG : X ⊆ G) :
-    groundLiftSet G (groundIndexSet G X) = X := by
+private theorem filter_lt_eq_initialSegment {G : Finset α} {e : α} (heG : e ∈ G) :
+    G.filter (fun x => x < e) = initialSegment G (groundRank G e) := by
   ext x
   constructor
   · intro hx
-    obtain ⟨i, hi, hix⟩ := mem_groundLiftSet_iff G _ x |>.mp hx
-    exact hix ▸ (mem_groundIndexSet_iff G X i).mp hi
+    obtain ⟨hxG, hxe⟩ := Finset.mem_filter.mp hx
+    exact mem_initialSegment_of_groundRank_lt hxG
+      (groundRank_lt_groundRank_of_lt hxG heG hxe)
   · intro hx
-    let i : Fin G.card := (G.orderIsoOfFin rfl).symm ⟨x, hXG hx⟩
-    have hix : G.orderEmbOfFin rfl i = x := by
-      exact congrArg Subtype.val ((G.orderIsoOfFin rfl).apply_symm_apply ⟨x, hXG hx⟩)
-    apply (mem_groundLiftSet_iff G _ x).mpr
-    exact ⟨i, (mem_groundIndexSet_iff G X i).mpr (hix ▸ hx), hix⟩
+    obtain ⟨hxG, hxRank⟩ := Finset.mem_filter.mp hx
+    exact Finset.mem_filter.mpr ⟨hxG, lt_of_groundRank_lt_groundRank hxG heG hxRank⟩
 
-@[simp] private theorem groundIndexSet_groundLiftSet (G : Finset α)
-    (X : Finset (Fin G.card)) :
-    groundIndexSet G (groundLiftSet G X) = X := by
-  ext i
-  rw [mem_groundIndexSet_iff]
-  simp [groundLiftSet]
-
-private theorem groundIndexSet_injective_on_subsets (G : Finset α)
-    {X Y : Finset α} (hXG : X ⊆ G) (hYG : Y ⊆ G)
-    (h : groundIndexSet G X = groundIndexSet G Y) : X = Y := by
-  rw [← groundLiftSet_groundIndexSet_of_subset G X hXG,
-    ← groundLiftSet_groundIndexSet_of_subset G Y hYG, h]
-
-private theorem card_groundLiftSet (G : Finset α) (X : Finset (Fin G.card)) :
-    (groundLiftSet G X).card = X.card := by
-  exact Finset.card_map _
-
-private theorem card_groundIndexSet_of_subset (G : Finset α) (X : Finset α)
-    (hXG : X ⊆ G) :
-    (groundIndexSet G X).card = X.card := by
-  rw [← card_groundLiftSet G (groundIndexSet G X),
-    groundLiftSet_groundIndexSet_of_subset G X hXG]
-
-private theorem groundIndexSet_symmDiff (G : Finset α) {X Y : Finset α}
-    (hXG : X ⊆ G) (hYG : Y ⊆ G) :
-    groundIndexSet G (X ∆ Y) = groundIndexSet G X ∆ groundIndexSet G Y := by
-  ext i
-  simp only [mem_groundIndexSet_iff, Finset.mem_symmDiff]
-
-private theorem card_groundIndexSet_symmDiff (G : Finset α) {X Y : Finset α}
-    (hXG : X ⊆ G) (hYG : Y ⊆ G) :
-    (groundIndexSet G X ∆ groundIndexSet G Y).card = (X ∆ Y).card := by
-  rw [← groundIndexSet_symmDiff G hXG hYG]
-  apply card_groundIndexSet_of_subset
-  intro x hx
-  rcases Finset.mem_symmDiff.mp hx with hx | hx
-  · exact hXG hx.1
-  · exact hYG hx.1
-
-private theorem mem_groundIndexFamily_iff (G : Finset α) {F : Finset (Finset α)}
-    (hFG : ∀ X ∈ F, X ⊆ G) (Y : Finset (Fin G.card)) :
-    Y ∈ groundIndexFamily G F ↔ groundLiftSet G Y ∈ F := by
-  constructor
-  · intro hY
-    rw [groundIndexFamily] at hY
-    obtain ⟨X, hXF, rfl⟩ := Finset.mem_image.mp hY
-    rw [groundLiftSet_groundIndexSet_of_subset G X (hFG X hXF)]
-    exact hXF
-  · intro hYF
-    rw [groundIndexFamily]
-    exact Finset.mem_image.mpr
-      ⟨groundLiftSet G Y, hYF, groundIndexSet_groundLiftSet G Y⟩
-
-private theorem groundIndexSet_mem_groundIndexFamily (G : Finset α)
-    {F : Finset (Finset α)} {X : Finset α} (hXF : X ∈ F) :
-    groundIndexSet G X ∈ groundIndexFamily G F :=
-  Finset.mem_image.mpr ⟨X, hXF, rfl⟩
-
-private theorem isShifted_groundIndexFamily (G : Finset α)
+private theorem lower_barred_eq_bottoms
     {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
-    (hFG : ∀ X ∈ F, X ⊆ G) :
-    IsShifted (groundIndexFamily G F) k := by
-  refine ⟨Finset.image_nonempty.mpr hF.1, ?_, ?_⟩
-  · intro Y hY
-    obtain ⟨X, hXF, rfl⟩ := Finset.mem_image.mp hY
-    rw [card_groundIndexSet_of_subset G X (hFG X hXF)]
-    exact hF.2.1 X hXF
-  · intro Y hY i j hjY hij hiY
-    have hYF : groundLiftSet G Y ∈ F :=
-      (mem_groundIndexFamily_iff G hFG Y).mp hY
-    have hjLift : G.orderEmbOfFin rfl j ∈ groundLiftSet G Y := by
-      simp [groundLiftSet, hjY]
-    have hiLift : G.orderEmbOfFin rfl i ∉ groundLiftSet G Y := by
-      simpa [groundLiftSet] using hiY
-    have hshift := hF.2.2 (groundLiftSet G Y) hYF
-      (G.orderEmbOfFin rfl i) (G.orderEmbOfFin rfl j) hjLift
-      ((G.orderEmbOfFin rfl).lt_iff_lt.mpr hij) hiLift
-    apply (mem_groundIndexFamily_iff G hFG _).mpr
-    simpa [groundLiftSet] using hshift
+    {B : Finset α} {e : α} (hB : B ∈ layerBelow F e)
+    (htwo : (crossingBarred (layerBelow F e) B).card = 2) :
+    crossingBarred (layerBelow F e) B =
+      {initialSegment ((usedGround F).erase e) k,
+       secondInitialSegment ((usedGround F).erase e) k} := by
+  obtain ⟨Z, hZ, hbad⟩ := exists_cliqueSum_of_crossingBarred_card_two hB htwo
+  have hpair := crossingBarred_eq_pair_of_cliqueSum hbad
+  have hbadP := raw_lower_cliqueSum_to_punctured hbad
+  have hPtwo : 2 ≤ (puncturedLower F e).card := by
+    rw [puncturedLower_card_eq_layerBelow_card]
+    exact (by omega : 2 ≤ 4).trans (cliqueSum_four_le_card hbad)
+  have coord {X Y : Finset α} (hX : X ∈ layerBelow F e) (hY : Y ∈ layerBelow F e)
+      (hLeast : IsGaleLeast (puncturedLower F e) (punctureSet e X))
+      (hSecond : IsGaleSecondLeast (puncturedLower F e) (punctureSet e X) (punctureSet e Y)) :
+      X = initialSegment ((usedGround F).erase e) k ∧
+      Y = secondInitialSegment ((usedGround F).erase e) k := by
+    exact ⟨(lift_lower_puncture hX).symm.trans
+      (layerBelow_galeLeast_lift_eq_initialSegment_erase hF ⟨B, hB⟩ hLeast),
+      (lift_lower_puncture hY).symm.trans
+      (layerBelow_galeSecondLeast_lift_eq_secondInitialSegment_erase
+        hF ⟨B, hB⟩ hPtwo hLeast hSecond)⟩
+  rw [hpair]
+  rcases lemma2_universalPair_is_galeLeast
+      (isShifted_puncturedLower hF ⟨B, hB⟩) hbadP with h | h
+  · obtain ⟨h₁, h₂⟩ := coord hB hZ h.1 h.2
+    rw [h₁, h₂]
+  · obtain ⟨h₁, h₂⟩ := coord hZ hB h.1 h.2
+    rw [h₁, h₂, Finset.pair_comm]
 
-private def groundIndexExchangeEquiv (G : Finset α) (F : Finset (Finset α))
-    (hFG : ∀ X ∈ F, X ⊆ G) :
-    ExchangeV F ≃ ExchangeV (groundIndexFamily G F) where
-  toFun X := ⟨groundIndexSet G X.val, groundIndexSet_mem_groundIndexFamily G X.prop⟩
-  invFun Y := ⟨groundLiftSet G Y.val, (mem_groundIndexFamily_iff G hFG Y.val).mp Y.prop⟩
-  left_inv X := by
-    apply Subtype.ext
-    exact groundLiftSet_groundIndexSet_of_subset G X.val (hFG X.val X.prop)
-  right_inv Y := by
-    apply Subtype.ext
-    exact groundIndexSet_groundLiftSet G Y.val
-
-private def exchangeGraph_groundIndexIso (G : Finset α) (F : Finset (Finset α))
-    (hFG : ∀ X ∈ F, X ⊆ G) :
-    exchangeGraph F ≃g exchangeGraph (groundIndexFamily G F) where
-  toEquiv := groundIndexExchangeEquiv G F hFG
-  map_rel_iff' := by
-    intro X Y
-    simp only [exchangeGraph, SimpleGraph.fromRel_adj]
-    have hXG := hFG X.val X.prop
-    have hYG := hFG Y.val Y.prop
-    constructor
-    · rintro ⟨hXY, hcard | hcard⟩
-      · have hne : X ≠ Y := by
-          intro h
-          exact hXY (congrArg (groundIndexExchangeEquiv G F hFG) h)
-        refine ⟨hne, Or.inl ?_⟩
-        simpa [groundIndexExchangeEquiv,
-          card_groundIndexSet_symmDiff G hXG hYG] using hcard
-      · have hne : X ≠ Y := by
-          intro h
-          exact hXY (congrArg (groundIndexExchangeEquiv G F hFG) h)
-        refine ⟨hne, Or.inr ?_⟩
-        simpa [groundIndexExchangeEquiv,
-          card_groundIndexSet_symmDiff G hYG hXG] using hcard
-    · rintro ⟨hXY, hcard | hcard⟩
-      · have hne : (groundIndexExchangeEquiv G F hFG X) ≠
-            groundIndexExchangeEquiv G F hFG Y := by
-          intro h
-          apply hXY
-          apply Subtype.ext
-          apply groundIndexSet_injective_on_subsets G hXG hYG
-          exact congrArg Subtype.val h
-        refine ⟨hne, Or.inl ?_⟩
-        simpa [groundIndexExchangeEquiv,
-          card_groundIndexSet_symmDiff G hXG hYG] using hcard
-      · have hne : (groundIndexExchangeEquiv G F hFG X) ≠
-            groundIndexExchangeEquiv G F hFG Y := by
-          intro h
-          apply hXY
-          apply Subtype.ext
-          apply groundIndexSet_injective_on_subsets G hXG hYG
-          exact congrArg Subtype.val h
-        refine ⟨hne, Or.inr ?_⟩
-        simpa [groundIndexExchangeEquiv,
-          card_groundIndexSet_symmDiff G hYG hXG] using hcard
-
-private theorem card_groundIndexFamily (G : Finset α) {F : Finset (Finset α)}
-    (hFG : ∀ X ∈ F, X ⊆ G) :
-    (groundIndexFamily G F).card = F.card := by
-  simpa using (Fintype.card_congr (groundIndexExchangeEquiv G F hFG)).symm
-
-private theorem groundIndexFamily_layerAbove (G : Finset α)
-    {F : Finset (Finset α)} (hFG : ∀ X ∈ F, X ⊆ G)
-    {e : α} (heG : e ∈ G) :
-    groundIndexFamily G (layerAbove F e) =
-      layerAbove (groundIndexFamily G F)
-        ((G.orderIsoOfFin rfl).symm ⟨e, heG⟩) := by
-  let ie : Fin G.card := (G.orderIsoOfFin rfl).symm ⟨e, heG⟩
-  have hie : G.orderEmbOfFin rfl ie = e := by
-    exact congrArg Subtype.val ((G.orderIsoOfFin rfl).apply_symm_apply ⟨e, heG⟩)
-  have hLayer : ∀ X ∈ layerAbove F e, X ⊆ G :=
-    fun X hX => hFG X (Finset.mem_filter.mp hX).1
-  ext Y
-  rw [mem_groundIndexFamily_iff G hLayer Y]
-  simp only [layerAbove, Finset.mem_filter]
-  rw [mem_groundIndexFamily_iff G hFG Y]
-  constructor
-  · rintro ⟨hYF, heY⟩
-    refine ⟨hYF, ?_⟩
-    apply (orderEmb_mem_groundLiftSet_iff G Y ie).mp
-    exact hie ▸ heY
-  · rintro ⟨hYF, hieY⟩
-    refine ⟨hYF, ?_⟩
-    have := (orderEmb_mem_groundLiftSet_iff G Y ie).mpr hieY
-    exact hie ▸ this
-
-private theorem groundIndexFamily_layerBelow (G : Finset α)
-    {F : Finset (Finset α)} (hFG : ∀ X ∈ F, X ⊆ G)
-    {e : α} (heG : e ∈ G) :
-    groundIndexFamily G (layerBelow F e) =
-      layerBelow (groundIndexFamily G F)
-        ((G.orderIsoOfFin rfl).symm ⟨e, heG⟩) := by
-  let ie : Fin G.card := (G.orderIsoOfFin rfl).symm ⟨e, heG⟩
-  have hie : G.orderEmbOfFin rfl ie = e := by
-    exact congrArg Subtype.val ((G.orderIsoOfFin rfl).apply_symm_apply ⟨e, heG⟩)
-  have hLayer : ∀ X ∈ layerBelow F e, X ⊆ G :=
-    fun X hX => hFG X (Finset.mem_filter.mp hX).1
-  ext Y
-  rw [mem_groundIndexFamily_iff G hLayer Y]
-  simp only [layerBelow, Finset.mem_filter]
-  rw [mem_groundIndexFamily_iff G hFG Y]
-  constructor
-  · rintro ⟨hYF, heY⟩
-    refine ⟨hYF, ?_⟩
-    intro hieY
-    apply heY
-    have hmem := (orderEmb_mem_groundLiftSet_iff G Y ie).mpr hieY
-    exact hie ▸ hmem
-  · rintro ⟨hYF, hieY⟩
-    refine ⟨hYF, ?_⟩
-    intro heY
-    apply hieY
-    apply (orderEmb_mem_groundLiftSet_iff G Y ie).mp
-    exact hie ▸ heY
-
-private theorem usedGround_groundIndexFamily_usedGround
-    (F : Finset (Finset α)) :
-    usedGround (groundIndexFamily (usedGround F) F) = Finset.univ := by
-  let G := usedGround F
-  ext i
-  simp only [Finset.mem_univ, iff_true]
-  change i ∈ (groundIndexFamily G F).biUnion id
-  rw [Finset.mem_biUnion]
-  have hiG : G.orderEmbOfFin rfl i ∈ G := Finset.orderEmbOfFin_mem G rfl i
-  change G.orderEmbOfFin rfl i ∈ usedGround F at hiG
-  rw [usedGround, Finset.mem_biUnion] at hiG
-  obtain ⟨X, hXF, hiX⟩ := hiG
-  exact ⟨groundIndexSet G X, groundIndexSet_mem_groundIndexFamily G hXF,
-    (mem_groundIndexSet_iff G X i).mpr hiX⟩
-
-private theorem mem_crossingBarred_groundIndex_of_mem
-    (G : Finset α) {L : Finset (Finset α)}
-    (hLG : ∀ X ∈ L, X ⊆ G) {A X : Finset α}
-    (hAG : A ⊆ G) (hXG : X ⊆ G)
-    (hXbar : X ∈ crossingBarred L A) :
-    groundIndexSet G X ∈
-      crossingBarred (groundIndexFamily G L) (groundIndexSet G A) := by
-  rcases mem_crossingBarred_iff.mp hXbar with ⟨hXL, hXA | hbad⟩
-  · apply mem_crossingBarred_iff.mpr
-    exact ⟨groundIndexSet_mem_groundIndexFamily G hXL,
-      Or.inl (congrArg (groundIndexSet G) hXA)⟩
-  · obtain ⟨hAL, hXL', hbad⟩ := hbad
-    have hbad' := isCliqueSum_map_iso (exchangeGraph_groundIndexIso G L hLG) hbad
-    apply mem_crossingBarred_iff.mpr
-    refine ⟨groundIndexSet_mem_groundIndexFamily G hXL, Or.inr
-      ⟨groundIndexSet_mem_groundIndexFamily G hAL,
-        groundIndexSet_mem_groundIndexFamily G hXL', ?_⟩⟩
-    change (exchangeGraph (groundIndexFamily G L)).IsCliqueSum
-      ⟨groundIndexSet G A, _⟩ ⟨groundIndexSet G X, _⟩
-    convert hbad' using 1 <;> apply Subtype.ext <;> rfl
-
-/-- Relabelling a failed step by the increasing enumeration of a finite containing ground preserves
-failure.  The contrapositive transports a crossing back to the original ambient order. -/
-private theorem crossingFailure_groundIndex
-    (G : Finset α) {F : Finset (Finset α)}
-    (hFG : ∀ X ∈ F, X ⊆ G) {A B : Finset α} {e : α}
-    (hAG : A ⊆ G) (hBG : B ⊆ G) (heG : e ∈ G)
-    (hfail : crossingFailure F A B e) :
-    crossingFailure (groundIndexFamily G F) (groundIndexSet G A) (groundIndexSet G B)
-      ((G.orderIsoOfFin rfl).symm ⟨e, heG⟩) := by
-  let ie : Fin G.card := (G.orderIsoOfFin rfl).symm ⟨e, heG⟩
-  have hie : G.orderEmbOfFin rfl ie = e := by
-    exact congrArg Subtype.val ((G.orderIsoOfFin rfl).apply_symm_apply ⟨e, heG⟩)
-  have hAboveSub : ∀ X ∈ layerAbove F e, X ⊆ G :=
-    fun X hX => hFG X (Finset.mem_filter.mp hX).1
-  have hBelowSub : ∀ X ∈ layerBelow F e, X ⊆ G :=
-    fun X hX => hFG X (Finset.mem_filter.mp hX).1
-  have hAboveEq := groundIndexFamily_layerAbove G hFG heG
-  have hBelowEq := groundIndexFamily_layerBelow G hFG heG
-  intro hcross
-  apply hfail
-  rcases hcross with ⟨Wi, Xi, ξi, hWi, hXi, hξie, hξiW, hXiform,
-    hWiAllowed, hXiAllowed⟩
-  let W := groundLiftSet G Wi
-  let X := groundLiftSet G Xi
-  let ξ := G.orderEmbOfFin rfl ξi
-  have hWF : W ∈ F := by
-    apply (mem_groundIndexFamily_iff G hFG Wi).mp
-    exact (Finset.mem_filter.mp hWi).1
-  have heW : e ∈ W := by
-    change e ∈ groundLiftSet G Wi
-    have hiWi : ie ∈ Wi := (Finset.mem_filter.mp hWi).2
-    exact hie ▸ (orderEmb_mem_groundLiftSet_iff G Wi ie).mpr hiWi
-  have hWabove : W ∈ layerAbove F e := Finset.mem_filter.mpr ⟨hWF, heW⟩
-  have hXF : X ∈ F := by
-    apply (mem_groundIndexFamily_iff G hFG Xi).mp
-    exact (Finset.mem_filter.mp hXi).1
-  have heX : e ∉ X := by
-    change e ∉ groundLiftSet G Xi
-    intro heXi
-    have hiXi : ie ∈ Xi := (orderEmb_mem_groundLiftSet_iff G Xi ie).mp (hie ▸ heXi)
-    exact (Finset.mem_filter.mp hXi).2 hiXi
-  have hXbelow : X ∈ layerBelow F e := Finset.mem_filter.mpr ⟨hXF, heX⟩
-  have hξe : ξ ≠ e := by
-    intro h
-    apply hξie
-    apply (G.orderEmbOfFin rfl).injective
-    exact h.trans hie.symm
-  have hξW : ξ ∉ W := by
-    change G.orderEmbOfFin rfl ξi ∉ groundLiftSet G Wi
-    simpa [groundLiftSet] using hξiW
-  have hform : X = insert ξ (W.erase e) := by
-    change groundLiftSet G Xi =
-      insert (G.orderEmbOfFin rfl ξi) ((groundLiftSet G Wi).erase e)
-    rw [hXiform]
-    simp only [groundLiftSet, Finset.map_insert, Finset.map_erase]
-    have hie' : (G.orderEmbOfFin rfl).toEmbedding
-        ((G.orderIsoOfFin rfl).symm ⟨e, heG⟩) = e := by
-      simpa [ie] using hie
-    rw [hie']
-    rfl
-  have hWAllowed : (layerAbove F e).card = 1 ∨
-      W ∉ crossingBarred (layerAbove F e) A := by
-    rcases hWiAllowed with hcard | hnot
-    · left
-      rw [← card_groundIndexFamily G hAboveSub, hAboveEq]
-      exact hcard
-    · right
-      intro hbar
-      have hbarI := mem_crossingBarred_groundIndex_of_mem G hAboveSub hAG
-        (hFG W hWF) hbar
-      rw [hAboveEq] at hbarI
-      apply hnot
-      simpa [W] using hbarI
-  have hXAllowed : (layerBelow F e).card = 1 ∨
-      X ∉ crossingBarred (layerBelow F e) B := by
-    rcases hXiAllowed with hcard | hnot
-    · left
-      rw [← card_groundIndexFamily G hBelowSub, hBelowEq]
-      exact hcard
-    · right
-      intro hbar
-      have hbarI := mem_crossingBarred_groundIndex_of_mem G hBelowSub hBG
-        (hFG X hXF) hbar
-      rw [hBelowEq] at hbarI
-      apply hnot
-      simpa [X] using hbarI
-  exact ⟨W, X, ξ, hWabove, hXbelow, hξe, hξW, hform, hWAllowed, hXAllowed⟩
-
-/-! ### 8.6 The two upper regimes by `dualSet` -/
-
-/-- Failure is carried to failure after complement-and-reverse, with the oriented endpoints
-swapped.  This is the reusable transport already exercised by Case 3, now factored for the two
-remaining positional regimes. -/
-private theorem crossingFailure_dual
-    {n : ℕ} {F : Finset (Finset (Fin n))} {A B : Finset (Fin n)} {e : Fin n}
-    (hfail : crossingFailure F A B e) :
-    crossingFailure (dualFamily F) (dualSet B) (dualSet A) (dualElem e) := by
-  intro hcross
-  apply hfail
-  rcases hcross with ⟨Wd, Xd, ξd, hWd, hXd, hξde, hξdW, hXdform,
-    hWdAllowed, hXdAllowed⟩
-  let W := dualSet Xd
-  let X := dualSet Wd
-  let ξ := dualElem ξd
-  have hWF : W ∈ F := by
-    change dualSet Xd ∈ F
-    exact mem_dualFamily.mp (Finset.mem_filter.mp hXd).1
-  have heW : e ∈ W := by
-    change e ∈ dualSet Xd
-    simpa using (Finset.mem_filter.mp hXd).2
-  have hWabove : W ∈ layerAbove F e := Finset.mem_filter.mpr ⟨hWF, heW⟩
-  have hXF : X ∈ F := by
-    change dualSet Wd ∈ F
-    exact mem_dualFamily.mp (Finset.mem_filter.mp hWd).1
-  have heX : e ∉ X := by
-    change e ∉ dualSet Wd
-    simpa using (Finset.mem_filter.mp hWd).2
-  have hXbelow : X ∈ layerBelow F e := Finset.mem_filter.mpr ⟨hXF, heX⟩
-  have hξe : ξ ≠ e := by
-    intro h
-    apply hξde
-    have := congrArg dualElem h
-    simpa [ξ] using this
-  have hξXd : ξd ∈ Xd := hXdform ▸ Finset.mem_insert_self _ _
-  have hedWd : dualElem e ∈ Wd := (Finset.mem_filter.mp hWd).2
-  have hξW : ξ ∉ W := by
-    intro h
-    have hnot := mem_dualSet.mp h
-    apply hnot
-    simpa [ξ] using hξXd
-  have hform : X = insert ξ (W.erase e) := by
-    change dualSet Wd = insert (dualElem ξd) ((dualSet Xd).erase e)
-    ext z
-    simp only [mem_dualSet, Finset.mem_insert, Finset.mem_erase]
-    rw [hXdform]
-    simp only [Finset.mem_insert, Finset.mem_erase]
-    by_cases hzξ : z = dualElem ξd
-    · subst z
-      simp [hξdW]
-    by_cases hze : z = e
-    · subst z
-      have heWd : dualElem e ∈ Wd := hedWd
-      simp [heWd, hzξ]
-    have hdzξ : dualElem z ≠ ξd := by
-      intro h
-      apply hzξ
-      have := congrArg dualElem h
-      simpa using this
-    have hdze : dualElem z ≠ dualElem e := by
-      intro h
-      exact hze (dualElem_injective h)
-    simp [hzξ, hze, hdzξ, hdze]
-  have hDualLower : dualFamily (layerBelow F e) =
-      layerAbove (dualFamily F) (dualElem e) := by
-    simpa [dualFamily] using image_layerBelow_dualSet F e
-  have hDualAbove : dualFamily (layerAbove F e) =
-      layerBelow (dualFamily F) (dualElem e) := by
-    simpa [dualFamily] using image_layerAbove_dualSet F e
-  have hXAllowed : (layerBelow F e).card = 1 ∨
-      X ∉ crossingBarred (layerBelow F e) B := by
-    rcases hWdAllowed with hcard | hnot
-    · left
-      have himage := image_layerBelow_dualSet F e
-      have hinj : Function.Injective (@dualSet n) := by
-        intro P Q hPQ
-        have := congrArg dualSet hPQ
-        simpa using this
-      rw [← himage, Finset.card_image_of_injective _ hinj] at hcard
-      exact hcard
-    · right
-      intro hbar
-      have hdbar := (mem_crossingBarred_dual_iff (L := layerBelow F e)
-        (A := B) (X := X)).mp hbar
-      rw [hDualLower] at hdbar
-      apply hnot
-      simpa [X] using hdbar
-  have hWAllowed : (layerAbove F e).card = 1 ∨
-      W ∉ crossingBarred (layerAbove F e) A := by
-    rcases hXdAllowed with hcard | hnot
-    · left
-      have himage := image_layerAbove_dualSet F e
-      have hinj : Function.Injective (@dualSet n) := by
-        intro P Q hPQ
-        have := congrArg dualSet hPQ
-        simpa using this
-      rw [← himage, Finset.card_image_of_injective _ hinj] at hcard
-      exact hcard
-    · right
-      intro hbar
-      have hdbar := (mem_crossingBarred_dual_iff (L := layerAbove F e)
-        (A := A) (X := W)).mp hbar
-      rw [hDualAbove] at hdbar
-      apply hnot
-      simpa [W] using hdbar
-  exact ⟨W, X, ξ, hWabove, hXbelow, hξe, hξW, hform, hWAllowed, hXAllowed⟩
-
-/-- Every point strictly below `e*` is still used after dualizing: its primal mate is strictly
-above `e`, and shifting `e` into `B` supplies a member omitting that mate when necessary. -/
-private theorem groundRank_dualFamily_dualElem
-    {n k : ℕ} {F : Finset (Finset (Fin n))} (hF : IsShifted F k)
-    {B : Finset (Fin n)} (hBF : B ∈ F) {e : Fin n} (heB : e ∉ B) :
-    groundRank (usedGround (dualFamily F)) (dualElem e) = (dualElem e).val := by
-  have hfilter : (usedGround (dualFamily F)).filter (fun z => z < dualElem e) =
-      Finset.univ.filter (fun z : Fin n => z < dualElem e) := by
-    ext z
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · exact fun hz => hz.2
-    · intro hz
-      refine ⟨?_, hz⟩
-      let y := dualElem z
-      have hey : e < y := by
-        change e < dualElem z
-        exact Fin.lt_rev_iff.mp hz
-      by_cases hyB : y ∈ B
-      · let X := insert e (B.erase y)
-        have hXF : X ∈ F := hF.2.2 B hBF e y hyB hey heB
-        have hyX : y ∉ X := by simp [X, hey.ne', hyB]
-        rw [usedGround, Finset.mem_biUnion]
-        refine ⟨dualSet X, Finset.mem_image.mpr ⟨X, hXF, rfl⟩, ?_⟩
-        exact mem_dualSet.mpr (by simpa [y] using hyX)
-      · rw [usedGround, Finset.mem_biUnion]
-        refine ⟨dualSet B, Finset.mem_image.mpr ⟨B, hBF, rfl⟩, ?_⟩
-        exact mem_dualSet.mpr (by simpa [y] using hyB)
-  rw [groundRank, hfilter]
-  have hu : Finset.univ.filter (fun z : Fin n => z < dualElem e) =
-      Finset.Iio (dualElem e) := by
-    ext z
-    simp
-  rw [hu, Fin.card_Iio]
-
-/-- The regimes `e = k+1` and `e = k+2`, transported respectively to `e* = k*` and
-`e* = k*-1`.  There is no second hand proof of either regime. -/
-private theorem not_crossingFailure_of_upper_regimes_dual
-    {n k : ℕ} {F : Finset (Finset (Fin n))} (hF : IsShifted F k)
-    (hground : usedGround F = Finset.univ)
-    {A B : ExchangeV F} {e : Fin n}
-    (heA : e ∈ A.val) (heB : e ∉ B.val)
-    (hAbove : 2 ≤ (layerAbove F e).card)
-    (hBelow : 2 ≤ (layerBelow F e).card)
-    (hpos : groundRank (usedGround F) e + 1 = k + 1 ∨
-      groundRank (usedGround F) e + 1 = k + 2)
-    (hnotexc : ¬ IsCliqueSum F A B) :
+/-- Direct `e = k+2`: two downward targets pin every unbarred upper member
+at `insert e [k-1]`; the avoiding outer arm crosses to that member. -/
+private theorem not_crossingFailure_at_k_add_two
+    {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
+    {A B : ExchangeV F} {e : α} (heA : e ∈ A.val) (heB : e ∉ B.val)
+    (hAbove : 2 ≤ (layerAbove F e).card) (hBelow : 2 ≤ (layerBelow F e).card)
+    (hpos : groundRank (usedGround F) e + 1 = k + 2) :
     ¬ crossingFailure F A.val B.val e := by
-  let Fd := dualFamily F
-  let ed := dualElem e
-  let Ad : ExchangeV Fd := dualExchangeEquiv F B
-  let Bd : ExchangeV Fd := dualExchangeEquiv F A
-  have hdualInj : Function.Injective (@dualSet n) := by
-    intro X Y hXY
-    have := congrArg dualSet hXY
-    simpa using this
-  have hAboveCard : (layerAbove Fd ed).card = (layerBelow F e).card := by
-    have himage := image_layerBelow_dualSet F e
-    change (layerBelow F e).image dualSet = layerAbove Fd ed at himage
-    rw [← himage, Finset.card_image_of_injective _ hdualInj]
-  have hBelowCard : (layerBelow Fd ed).card = (layerAbove F e).card := by
-    have himage := image_layerAbove_dualSet F e
-    change (layerAbove F e).image dualSet = layerBelow Fd ed at himage
-    rw [← himage, Finset.card_image_of_injective _ hdualInj]
-  have hAdMem : ed ∈ Ad.val := by
-    change dualElem e ∈ dualSet B.val
-    simpa using heB
-  have hBdNotMem : ed ∉ Bd.val := by
-    change dualElem e ∉ dualSet A.val
-    simpa using heA
-  have hAdAbove : Ad.val ∈ layerAbove Fd ed :=
-    Finset.mem_filter.mpr ⟨Ad.prop, hAdMem⟩
-  have hBdBelow : Bd.val ∈ layerBelow Fd ed :=
-    Finset.mem_filter.mpr ⟨Bd.prop, hBdNotMem⟩
-  have hFd : IsShifted Fd (n - k) := isShifted_dualFamily hF
-  have hnotDual : ¬ IsCliqueSum Fd Ad Bd := by
-    intro hbad
-    have hbadBA : IsCliqueSum F B A := by
-      apply (isCliqueSum_dual_iff B A).mpr
-      simpa [Ad, Bd, dualExchangeEquiv] using hbad
-    exact hnotexc (isCliqueSum_swap hbadBA)
-  have hk : k ≤ n := by
-    have hAle := Finset.card_le_univ A.val
-    rw [hF.2.1 A.val A.prop] at hAle
-    simpa using hAle
-  have heRank : groundRank (usedGround F) e = e.val := by
-    rw [hground]
-    exact groundRank_univ_fin e
-  have hdRank : groundRank (usedGround Fd) ed = ed.val := by
-    exact groundRank_dualFamily_dualElem hF B.prop heB
   intro hfail
-  have hfaild : crossingFailure Fd Ad.val Bd.val ed := by
-    simpa [Fd, Ad, Bd, ed, dualExchangeEquiv] using crossingFailure_dual hfail
-  rcases hpos with hpos | hpos
-  · have hdpos : groundRank (usedGround Fd) ed + 1 = n - k := by
-      rw [hdRank, dualElem_val]
-      omega
-    exact not_crossingFailure_at_k hFd hAdMem hBdNotMem
-      (hAboveCard ▸ hBelow) (hBelowCard ▸ hAbove) hdpos hnotDual hfaild
-  · have hdpos : groundRank (usedGround Fd) ed + 1 = (n - k) - 1 := by
-      rw [hdRank, dualElem_val]
-      omega
-    exact not_crossingFailure_of_rank_succ_eq_pred hFd hAdAbove hBdBelow
-      (hAboveCard ▸ hBelow) (hBelowCard ▸ hAbove) hdpos hfaild
+  let G := usedGround F
+  let H := G.erase e
+  let C := initialSegment G (k - 1)
+  let I := initialSegment G k
+  let U := initialSegment G (k + 1)
+  let J := secondInitialSegment G k
+  let L₁ := layerAbove F e
+  let L₀ := layerBelow F e
+  have hA : A.val ∈ L₁ := Finset.mem_filter.mpr ⟨A.prop, heA⟩
+  have hB : B.val ∈ L₀ := Finset.mem_filter.mpr ⟨B.prop, heB⟩
+  have heG : e ∈ G := mem_usedGround_of_mem_family A.prop heA
+  have heRank : groundRank G e = k + 1 := by
+    change groundRank G e + 1 = k + 2 at hpos
+    omega
+  have hGcard : k + 2 ≤ G.card := by
+    have := groundRank_lt_card_of_mem heG
+    omega
+  have hk : 1 ≤ k := by
+    have := Finset.one_le_card.mpr ⟨e, heA⟩
+    rw [hF.2.1 A.val A.prop] at this
+    exact this
+  have heU : e ∉ U := by
+    intro h
+    have := (Finset.mem_filter.mp h).2
+    omega
+  have heC : e ∉ C := fun h => heU (initialSegment_mono G (by omega) h)
+  have hPre : G.filter (fun x => x < e) = U := by
+    rw [filter_lt_eq_initialSegment heG, heRank]
+  have hUcard : U.card = k + 1 := card_initialSegment_of_le (by omega)
+  have hCcard : C.card = k - 1 := card_initialSegment_of_le (by omega)
+  have hHC : initialSegment H (k - 1) = C :=
+    initialSegment_erase_eq_self_of_notMem (by omega) heC
+  have hHI : initialSegment H k = I :=
+    initialSegment_erase_eq_self_of_notMem (by omega)
+      (fun h => heU (initialSegment_mono G (by omega) h))
+  have hHU : initialSegment H (k + 1) = U :=
+    initialSegment_erase_eq_self_of_notMem (by omega) heU
+  have hHJ : secondInitialSegment H k = J :=
+    secondInitialSegment_erase_of_notMem_initialSucc hk (by omega) heU
+  have down_ge (W : Finset α) (hW : W ∈ L₁) : 2 ≤ (U \ W).card := by
+    have heW := (Finset.mem_filter.mp hW).2
+    have hWcard := hF.2.1 W (Finset.mem_filter.mp hW).1
+    have hsub : U ∩ W ⊆ W.erase e := by
+      intro x hx
+      exact Finset.mem_erase.mpr
+        ⟨fun h => heU (h ▸ (Finset.mem_inter.mp hx).1), (Finset.mem_inter.mp hx).2⟩
+    have hle := Finset.card_le_card hsub
+    rw [Finset.card_erase_of_mem heW, hWcard] at hle
+    have hpart := Finset.card_sdiff_add_card_inter U W
+    omega
+  obtain ⟨W₀, hW₀, hW₀out⟩ := exists_mem_not_crossingBarred hA hAbove
+  have hcount₀ := crossingFailure_down_count_le_two hF hfail hW₀ hW₀out hB
+  rw [hPre] at hcount₀
+  have hge₀ := down_ge W₀ hW₀
+  have hbar₀two : (crossingBarred L₀ B.val).card = 2 := by
+    change (crossingBarred (layerBelow F e) B.val).card = 2
+    omega
+  have hbar₀ : crossingBarred L₀ B.val = {I, J} := by
+    have h := lower_barred_eq_bottoms hF hB hbar₀two
+    change crossingBarred L₀ B.val = {initialSegment H k, secondInitialSegment H k} at h
+    rwa [hHI, hHJ] at h
+  have upper_unique (W : Finset α) (hW : W ∈ L₁)
+      (hWout : W ∉ crossingBarred L₁ A.val) : W = insert e C := by
+    let D := U \ W
+    let target := fun ξ : α => insert ξ (W.erase e)
+    have hcount := crossingFailure_down_count_le_two hF hfail hW hWout hB
+    rw [hPre] at hcount
+    have hge := down_ge W hW
+    have hDcard : D.card = 2 := by dsimp [D]; omega
+    have hinj : Set.InjOn target (D : Set α) := by
+      intro ξ hξ η hη hEq
+      have hξW := (Finset.mem_sdiff.mp hξ).2
+      have hηW := (Finset.mem_sdiff.mp hη).2
+      have hξCore : ξ ∉ W.erase e := fun h => hξW (Finset.mem_of_mem_erase h)
+      exact (Finset.insert_inj hξCore).mp hEq
+    have himageSub : D.image target ⊆ crossingBarred L₀ B.val := by
+      intro X hX
+      obtain ⟨ξ, hξ, rfl⟩ := Finset.mem_image.mp hX
+      have hξPre : ξ ∈ G.filter (fun x => x < e) := hPre.symm ▸ (Finset.mem_sdiff.mp hξ).1
+      exact crossingFailure_down_target_mem_crossingBarred hF hfail hW hWout
+        (Finset.mem_filter.mp hξPre).2 (Finset.mem_sdiff.mp hξ).2
+    have himage : D.image target = {I, J} := by
+      rw [← hbar₀]
+      apply Finset.eq_of_subset_of_card_le himageSub
+      rw [Finset.card_image_of_injOn hinj, hDcard, hbar₀two]
+    have hCoreSub (T : Finset α) (hT : T ∈ ({I, J} : Finset (Finset α))) :
+        W.erase e ⊆ T := by
+      rw [← himage] at hT
+      obtain ⟨ξ, _hξ, rfl⟩ := Finset.mem_image.mp hT
+      exact Finset.subset_insert _ _
+    have hsub : W.erase e ⊆ C := by
+      have h := Finset.subset_inter (hCoreSub I (by simp)) (hCoreSub J (by simp))
+      change W.erase e ⊆ initialSegment G k ∩ secondInitialSegment G k at h
+      rwa [initialSegment_inter_secondInitialSegment] at h
+    have hCore : W.erase e = C := by
+      apply Finset.eq_of_subset_of_card_le hsub
+      rw [Finset.card_erase_of_mem (Finset.mem_filter.mp hW).2,
+        hF.2.1 W (Finset.mem_filter.mp hW).1, hCcard]
+    rw [← hCore, Finset.insert_erase (Finset.mem_filter.mp hW).2]
+  have hW₀form := upper_unique W₀ hW₀ hW₀out
+  have hbar₁one : (crossingBarred L₁ A.val).card = 1 := by
+    rcases crossingBarred_card_eq_one_or_two hA with h | h
+    · exact h
+    have hsub : L₁ ⊆ crossingBarred L₁ A.val ∪ {insert e C} := by
+      intro W hW
+      by_cases hWbar : W ∈ crossingBarred L₁ A.val
+      · exact Finset.mem_union_left _ hWbar
+      · exact Finset.mem_union_right _ (by simp [upper_unique W hW hWbar])
+    have hle := (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+    have hfour := crossingBarred_two_forces_four hA h
+    simp only [h, Finset.card_singleton] at hle
+    omega
+  obtain ⟨Y, hY, hbad⟩ := exists_cliqueSum_of_crossingBarred_card_two hB hbar₀two
+  obtain ⟨r, s, hrH, hrOut, _hsH, hrow⟩ :=
+    layerBelow_cliqueSum_yFamily_row hF ⟨B.val, hB⟩ (raw_lower_cliqueSum_to_punctured hbad)
+  change r.val ∈ H at hrH
+  change L₀ = yFamily H k r.val s.val at hrow
+  change r.val ∉ initialSegment H (k + 1) at hrOut
+  rw [hHU] at hrOut
+  have her : e < r.val := by
+    have hrG := (Finset.mem_erase.mp hrH).2
+    have hrne := (Finset.mem_erase.mp hrH).1
+    by_contra h
+    have hre : r.val < e := lt_of_le_of_ne (le_of_not_gt h) hrne
+    have hrU : r.val ∈ U := hPre ▸ Finset.mem_filter.mpr ⟨hrG, hre⟩
+    exact hrOut hrU
+  let Z := insert r.val C
+  have hZ : Z ∈ L₀ := by
+    rw [hrow]
+    apply Finset.mem_union_left
+    apply Finset.mem_union_right
+    rw [yOuterArm]
+    apply Finset.mem_image.mpr
+    exact ⟨r.val, Finset.mem_filter.mpr ⟨hrH, by rwa [hHU], le_rfl⟩, by rw [hHC]⟩
+  have hZout : Z ∉ crossingBarred L₀ B.val := by
+    rw [hbar₀]
+    intro h
+    have hrZ : r.val ∈ Z := Finset.mem_insert_self _ _
+    have hIsub : I ⊆ U := initialSegment_mono G (by omega)
+    have hJsub : J ⊆ U := by
+      intro x hx
+      rcases Finset.mem_union.mp hx with hx | hx
+      · exact initialSegment_mono G (by omega) hx
+      · exact (Finset.mem_sdiff.mp hx).1
+    simp only [Finset.mem_insert, Finset.mem_singleton] at h
+    rcases h with h | h
+    · exact hrOut (hIsub (h ▸ hrZ))
+    · exact hrOut (hJsub (h ▸ hrZ))
+  have hsource := crossingFailure_up_source_mem_crossingBarred hF hfail hZ hZout
+    (Finset.mem_insert_self r.val C) her
+  have hrC : r.val ∉ C := fun h => hrOut (initialSegment_mono G (by omega) h)
+  have hsourceEq : insert e (Z.erase r.val) = W₀ := by
+    rw [hW₀form]
+    simp [Z, hrC]
+  exact hW₀out (hsourceEq ▸ hsource)
 
-/-! ### 8.7 Exhaustion and assembly -/
+private theorem upper_barred_eq_bottoms
+    {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
+    {A : Finset α} {e : α} (hA : A ∈ layerAbove F e)
+    (htwo : (crossingBarred (layerAbove F e) A).card = 2) :
+    crossingBarred (layerAbove F e) A =
+      {insert e (initialSegment ((usedGround F).erase e) (k - 1)),
+       insert e (secondInitialSegment ((usedGround F).erase e) (k - 1))} := by
+  obtain ⟨Y, hY, hbad⟩ := exists_cliqueSum_of_crossingBarred_card_two hA htwo
+  have hpair := crossingBarred_eq_pair_of_cliqueSum hbad
+  have hbadP := raw_link_cliqueSum_to_punctured hbad
+  have hPtwo : 2 ≤ (puncturedLink F e).card := by
+    rw [puncturedLink_card_eq_layerAbove_card]
+    exact (by omega : 2 ≤ 4).trans (cliqueSum_four_le_card hbad)
+  have coord {X Y : Finset α} (hX : X ∈ layerAbove F e) (hY : Y ∈ layerAbove F e)
+      (hLeast : IsGaleLeast (puncturedLink F e) (punctureSet e X))
+      (hSecond : IsGaleSecondLeast (puncturedLink F e) (punctureSet e X) (punctureSet e Y)) :
+      X = insert e (initialSegment ((usedGround F).erase e) (k - 1)) ∧
+      Y = insert e (secondInitialSegment ((usedGround F).erase e) (k - 1)) := by
+    exact ⟨(lift_link_puncture hX).symm.trans
+      (link_galeLeast_lift_eq_initialSegment_erase hF ⟨A, hA⟩ hLeast),
+      (lift_link_puncture hY).symm.trans
+      (link_galeSecondLeast_lift_eq_secondInitialSegment_erase
+        hF ⟨A, hA⟩ hPtwo hLeast hSecond)⟩
+  rw [hpair]
+  rcases lemma2_universalPair_is_galeLeast
+      (isShifted_puncturedLink hF ⟨A, hA⟩) hbadP with h | h
+  · obtain ⟨h₁, h₂⟩ := coord hA hY h.1 h.2
+    rw [h₁, h₂]
+  · obtain ⟨h₁, h₂⟩ := coord hY hA h.1 h.2
+    rw [h₁, h₂, Finset.pair_comm]
 
-private theorem not_crossingFailure_fin
-    {n k : ℕ} {F : Finset (Finset (Fin n))} (hF : IsShifted F k)
-    (hground : usedGround F = Finset.univ)
+/-- Direct `e = k+1`: the two nonsingleton barred configurations contradict
+crossing failure; the singleton configuration consumes the collection lemma. -/
+private theorem not_crossingFailure_at_k_succ
+    {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
+    {A B : ExchangeV F} {e : α} (heA : e ∈ A.val) (heB : e ∉ B.val)
+    (hAbove : 2 ≤ (layerAbove F e).card) (hBelow : 2 ≤ (layerBelow F e).card)
+    (hpos : groundRank (usedGround F) e + 1 = k + 1)
+    (hnotexc : ¬ IsCliqueSum F A B) : ¬ crossingFailure F A.val B.val e := by
+  intro hfail
+  let G := usedGround F
+  let H := G.erase e
+  let C := initialSegment G (k - 1)
+  let I := initialSegment G k
+  let U := initialSegment G (k + 1)
+  let L₁ := layerAbove F e
+  let L₀ := layerBelow F e
+  have hA : A.val ∈ L₁ := Finset.mem_filter.mpr ⟨A.prop, heA⟩
+  have hB : B.val ∈ L₀ := Finset.mem_filter.mpr ⟨B.prop, heB⟩
+  have heG : e ∈ G := mem_usedGround_of_mem_family A.prop heA
+  have heRank : groundRank G e = k := by
+    change groundRank G e + 1 = k + 1 at hpos
+    omega
+  have hGcard : k + 1 ≤ G.card := by
+    have := groundRank_lt_card_of_mem heG
+    omega
+  have hk : 1 ≤ k := by
+    have := Finset.one_le_card.mpr ⟨e, heA⟩
+    rw [hF.2.1 A.val A.prop] at this
+    exact this
+  have heU : e ∈ U := mem_initialSegment_of_groundRank_lt heG (by omega)
+  have heI : e ∉ I := by
+    intro h
+    have := (Finset.mem_filter.mp h).2
+    omega
+  have heC : e ∉ C := fun h => heI (initialSegment_mono G (by omega) h)
+  have hCI : C ⊆ I := initialSegment_mono G (by omega)
+  have hPre : G.filter (fun x => x < e) = I := by
+    rw [filter_lt_eq_initialSegment heG, heRank]
+  have below_e {x : α} (hx : x ∈ I) : x < e := by
+    have hxPre : x ∈ G.filter (fun z => z < e) := hPre.symm ▸ hx
+    exact (Finset.mem_filter.mp hxPre).2
+  have above_e {x : α} (hxH : x ∈ H) (hxI : x ∉ I) : e < x := by
+    have hne : e ≠ x := (Finset.mem_erase.mp hxH).1.symm
+    apply lt_of_le_of_ne _ hne
+    by_contra h
+    exact hxI (hPre ▸ Finset.mem_filter.mpr
+      ⟨(Finset.mem_erase.mp hxH).2, lt_of_not_ge h⟩)
+  have hIcard : I.card = k := card_initialSegment_of_le (by omega)
+  have hCcard : C.card = k - 1 := card_initialSegment_of_le (by omega)
+  have hHC : initialSegment H (k - 1) = C :=
+    initialSegment_erase_eq_self_of_notMem (by omega) heC
+  have hHI : initialSegment H k = I :=
+    initialSegment_erase_eq_self_of_notMem (by omega) heI
+  have hUform : U = insert e I :=
+    (initialSegment_insert_eq_succ_of_top hGcard heU heI).symm
+  have lower_bar_contains (htwo : (crossingBarred L₀ B.val).card = 2)
+      {Z : Finset α} (hZ : Z ∈ crossingBarred L₀ B.val) : C ⊆ Z := by
+    have h := lower_barred_eq_bottoms hF hB htwo
+    change crossingBarred L₀ B.val = {initialSegment H k, secondInitialSegment H k} at h
+    rw [h, hHI] at hZ
+    simp only [Finset.mem_insert, Finset.mem_singleton] at hZ
+    rcases hZ with rfl | rfl
+    · exact hCI
+    · rw [secondInitialSegment, hHC]
+      exact Finset.subset_union_left
+  rcases crossingBarred_card_eq_one_or_two hA with hbar₁one | hbar₁two
+  · rcases crossingBarred_card_eq_one_or_two hB with hbar₀one | hbar₀two
+    · have hbar₁ : crossingBarred L₁ A.val = {A.val} :=
+        crossingBarred_eq_singleton_of_card_one hA hbar₁one
+      have hbar₀ : crossingBarred L₀ B.val = {B.val} :=
+        crossingBarred_eq_singleton_of_card_one hB hbar₀one
+      have upper_data (W : Finset α) (hW : W ∈ L₁)
+          (hWout : W ∉ crossingBarred L₁ A.val) :
+          ∃ ξ ∈ I, W = U.erase ξ ∧ B.val = I := by
+        have heW := (Finset.mem_filter.mp hW).2
+        have hWcard := hF.2.1 W (Finset.mem_filter.mp hW).1
+        have hcount := crossingFailure_down_count_le_two hF hfail hW hWout hB
+        rw [hPre, hbar₀] at hcount
+        simp only [Finset.card_singleton] at hcount
+        have hsub : I ∩ W ⊆ W.erase e := by
+          intro x hx
+          exact Finset.mem_erase.mpr
+            ⟨fun h => heI (h ▸ (Finset.mem_inter.mp hx).1), (Finset.mem_inter.mp hx).2⟩
+        have hle := Finset.card_le_card hsub
+        rw [Finset.card_erase_of_mem heW, hWcard] at hle
+        have hpart := Finset.card_sdiff_add_card_inter I W
+        have hDcard : (I \ W).card = 1 := by omega
+        obtain ⟨ξ, hD⟩ := Finset.card_eq_one.mp hDcard
+        have hξD : ξ ∈ I \ W := by simp [hD]
+        have hξI := (Finset.mem_sdiff.mp hξD).1
+        have hξW := (Finset.mem_sdiff.mp hξD).2
+        have hξe : ξ ≠ e := (below_e hξI).ne
+        have hξCore : ξ ∉ W.erase e := fun h => hξW (Finset.mem_of_mem_erase h)
+        have hIsub : I ⊆ insert ξ (W.erase e) := by
+          intro x hxI
+          by_cases hxξ : x = ξ
+          · exact Finset.mem_insert.mpr (Or.inl hxξ)
+          have hxW : x ∈ W := by
+            by_contra hxW
+            have hxD : x ∈ I \ W := Finset.mem_sdiff.mpr ⟨hxI, hxW⟩
+            have hx : x = ξ := by simpa [hD] using hxD
+            exact hxξ hx
+          exact Finset.mem_insert_of_mem (Finset.mem_erase.mpr ⟨(below_e hxI).ne, hxW⟩)
+        have hTargetI : insert ξ (W.erase e) = I := by
+          symm
+          apply Finset.eq_of_subset_of_card_le hIsub
+          rw [Finset.card_insert_of_notMem hξCore, Finset.card_erase_of_mem heW, hWcard, hIcard]
+          omega
+        have htarget := crossingFailure_down_target_mem_crossingBarred hF hfail hW hWout
+          (below_e hξI) hξW
+        rw [hbar₀] at htarget
+        have hTargetB : insert ξ (W.erase e) = B.val := by simpa using htarget
+        have hCore : W.erase e = I.erase ξ := by
+          rw [← hTargetI, Finset.erase_insert hξCore]
+        refine ⟨ξ, hξI, ?_, hTargetB.symm.trans hTargetI⟩
+        rw [hUform, Finset.erase_insert_of_ne hξe.symm, ← hCore, Finset.insert_erase heW]
+      obtain ⟨W₀, hW₀, hW₀out⟩ := exists_mem_not_crossingBarred hA hAbove
+      obtain ⟨_ξ₀, _hξ₀I, _hW₀form, hBform⟩ := upper_data W₀ hW₀ hW₀out
+      have hPtwo : 2 ≤ (puncturedLower F e).card := by
+        rw [puncturedLower_card_eq_layerBelow_card]
+        exact hBelow
+      obtain ⟨m₁, m₂, hm₁, hm₂, _i, j, _him₁, _him₂, hjm₂, hjm₁,
+          _hij, _hm₂repr, _himax, _hjmin⟩ :=
+        exists_gale_bottom_pair_with_boundary (isShifted_puncturedLower hF ⟨B.val, hB⟩) hPtwo
+      let Z₂ := liftPuncturedSet m₂
+      have hZ₂ : Z₂ ∈ L₀ := Finset.mem_filter.mpr
+        ⟨mem_puncturedLower_iff.mp hm₂.1, by simp [Z₂, liftPuncturedSet]⟩
+      have hM₁ : liftPuncturedSet m₁ = I :=
+        (layerBelow_galeLeast_lift_eq_initialSegment_erase hF ⟨B.val, hB⟩ hm₁).trans hHI
+      have hZ₂coord : Z₂ = secondInitialSegment H k :=
+        layerBelow_galeSecondLeast_lift_eq_secondInitialSegment_erase hF ⟨B.val, hB⟩ hPtwo hm₁ hm₂
+      let q := j.val
+      have hqZ₂ : q ∈ Z₂ := Finset.mem_map.mpr ⟨j, hjm₂, rfl⟩
+      have hqH : q ∈ H := Finset.mem_erase.mpr
+        ⟨j.property, mem_usedGround_of_mem_family (Finset.mem_filter.mp hZ₂).1 hqZ₂⟩
+      have hqI : q ∉ I := by
+        intro h
+        have hLift : j.val ∈ liftPuncturedSet m₁ := hM₁.symm ▸ h
+        obtain ⟨x, hx, hxj⟩ := Finset.mem_map.mp hLift
+        have hxEq : x = j := Subtype.ext hxj
+        exact hjm₁ (hxEq ▸ hx)
+      have hqTop : q ∈ initialSegment H (k + 1) := by
+        rw [hZ₂coord, secondInitialSegment, hHC] at hqZ₂
+        rcases Finset.mem_union.mp hqZ₂ with h | h
+        · exact (hqI (hCI h)).elim
+        · exact (Finset.mem_sdiff.mp h).1
+      have hHcard : k + 1 ≤ H.card := by
+        have hqRank : k ≤ groundRank H q := by
+          apply le_of_not_gt
+          intro h
+          exact hqI (hHI ▸ mem_initialSegment_of_groundRank_lt hqH h)
+        have := groundRank_lt_card_of_mem hqH
+        omega
+      have hqPos : initialSegment H (k + 1) \ initialSegment H k = {q} :=
+        groundPosition_eq_singleton_of_top (by omega) hHcard hqTop
+          (by simpa only [Nat.add_sub_cancel, hHI] using hqI)
+      have hZ₂form : Z₂ = insert q C := by
+        rw [hZ₂coord, secondInitialSegment, hHC, hqPos]
+        ext x
+        simp [or_comm]
+      have hZ₂B : Z₂ ≠ B.val := by
+        intro h
+        exact hqI (hBform ▸ (h ▸ hqZ₂))
+      have hZ₂out : Z₂ ∉ crossingBarred L₀ B.val := by rw [hbar₀]; simpa [hZ₂B]
+      have hqC : q ∉ C := fun h => hqI (hCI h)
+      have hAform : A.val = insert e C := by
+        have hsource := crossingFailure_up_source_mem_crossingBarred hF hfail hZ₂ hZ₂out
+          hqZ₂ (above_e hqH hqI)
+        rw [hbar₁] at hsource
+        have h : insert e (Z₂.erase q) = A.val := by simpa using hsource
+        simpa [hZ₂form, hqC] using h.symm
+      have hAeM₂ : A.val = secondInitialSegment G k := by
+        have hePos : U \ I = {e} := groundPosition_eq_singleton_of_top
+          (by omega) hGcard heU heI
+        rw [hAform, secondInitialSegment]
+        change insert e C = C ∪ (U \ I)
+        rw [hePos]
+        ext x
+        simp [or_comm]
+      have lower_repr : ∀ Z : Finset α, Z ∈ L₀ → Z ≠ B.val →
+          ∃ ζ : α, ζ ∉ U ∧ Z = insert ζ C := by
+        intro Z hZ hZB
+        have heZ := (Finset.mem_filter.mp hZ).2
+        have hZF := (Finset.mem_filter.mp hZ).1
+        have hZout : Z ∉ crossingBarred L₀ B.val := by rw [hbar₀]; simpa [hZB]
+        have hhigh : ∃ ζ ∈ Z, e < ζ := by
+          by_contra! hnone
+          have hsub : Z ⊆ I := by
+            intro x hx
+            have hxe : x < e := lt_of_le_of_ne (hnone x hx)
+              (fun h => heZ (h ▸ hx))
+            exact hPre ▸ Finset.mem_filter.mpr ⟨mem_usedGround_of_mem_family hZF hx, hxe⟩
+          have hZeq : Z = I := Finset.eq_of_subset_of_card_le hsub (by
+            rw [hF.2.1 Z hZF, hIcard])
+          exact hZB (hZeq.trans hBform.symm)
+        obtain ⟨ζ, hζZ, heζ⟩ := hhigh
+        have hsource := crossingFailure_up_source_mem_crossingBarred hF hfail hZ hZout hζZ heζ
+        rw [hbar₁] at hsource
+        have hEq : insert e (Z.erase ζ) = A.val := by simpa using hsource
+        have hCore : Z.erase ζ = C := by
+          have h := congrArg (fun T : Finset α => T.erase e) hEq
+          rw [hAform] at h
+          simpa [heZ, heC] using h
+        refine ⟨ζ, ?_, ?_⟩
+        · rw [hUform]
+          intro h
+          rcases Finset.mem_insert.mp h with h | h
+          · exact heζ.ne' h
+          · exact (lt_asymm heζ (below_e h))
+        · rw [← hCore, Finset.insert_erase hζZ]
+      have upper_repr : ∀ W : Finset α, W ∈ L₁ → W ≠ A.val → ∃ ξ ∈ C, W = U.erase ξ := by
+        intro W hW hWA
+        have hWout : W ∉ crossingBarred L₁ A.val := by rw [hbar₁]; simpa [hWA]
+        obtain ⟨ξ, hξI, hWform, _⟩ := upper_data W hW hWout
+        refine ⟨ξ, ?_, hWform⟩
+        by_contra hξC
+        have hsub : C ⊆ I.erase ξ := by
+          intro x hx
+          exact Finset.mem_erase.mpr ⟨fun h => hξC (h ▸ hx), hCI hx⟩
+        have hErase : I.erase ξ = C := by
+          symm
+          apply Finset.eq_of_subset_of_card_le hsub
+          rw [Finset.card_erase_of_mem hξI, hIcard, hCcard]
+        apply hWA
+        rw [hWform, hUform, Finset.erase_insert_of_ne (below_e hξI).ne', hErase, hAform]
+      apply hnotexc
+      exact cliqueSum_of_layer_containments hF hA hB hAbove hBelow
+        (Or.inr ⟨hBform, hAeM₂⟩) upper_repr lower_repr
+    · obtain ⟨Y, hY, hbad⟩ := exists_cliqueSum_of_crossingBarred_card_two hB hbar₀two
+      obtain ⟨r, s, hrH, hrOut, hsH, hrow⟩ :=
+        layerBelow_cliqueSum_yFamily_row hF ⟨B.val, hB⟩ (raw_lower_cliqueSum_to_punctured hbad)
+      let Q := initialSegment H (k + 1)
+      change r.val ∈ H at hrH
+      change r.val ∉ Q at hrOut
+      change s.val ∈ initialSegment H (k - 1) at hsH
+      rw [hHC] at hsH
+      change L₀ = yFamily H k r.val s.val at hrow
+      have hHcard : k + 2 ≤ H.card := by
+        have hrRank : k + 1 ≤ groundRank H r.val :=
+          le_of_not_gt (fun h => hrOut (mem_initialSegment_of_groundRank_lt hrH h))
+        have := groundRank_lt_card_of_mem hrH
+        omega
+      let q := H.orderEmbOfFin rfl ⟨k, by omega⟩
+      have hqH : q ∈ H := Finset.orderEmbOfFin_mem H rfl _
+      have hqRank : groundRank H q = k := groundRank_orderEmbOfFin H _
+      have hqQ : q ∈ Q := mem_initialSegment_of_groundRank_lt hqH (by omega)
+      have hqI : q ∉ I := by
+        rw [← hHI]
+        intro h
+        have := (Finset.mem_filter.mp h).2
+        omega
+      have heq : e < q := above_e hqH hqI
+      have hIQ : I ⊆ Q := by rw [← hHI]; exact initialSegment_mono H (by omega)
+      have hrI : r.val ∉ I := fun h => hrOut (hIQ h)
+      have her : e < r.val := above_e hrH hrI
+      have hQform : Q = insert q I := by
+        have h := initialSegment_insert_eq_succ_of_top (G := H) (e := q)
+          (by omega : k + 1 ≤ H.card) hqQ (by rwa [hHI])
+        simpa [hHI] using h.symm
+      let Zᵢ := Q.erase s.val
+      let Zₒ := insert r.val C
+      have hZᵢ : Zᵢ ∈ L₀ := by
+        rw [hrow]
+        apply Finset.mem_union_right
+        rw [yInnerArm]
+        exact Finset.mem_image.mpr ⟨s.val,
+          Finset.mem_filter.mpr ⟨by rwa [hHC], le_rfl⟩, rfl⟩
+      have hZₒ : Zₒ ∈ L₀ := by
+        rw [hrow]
+        apply Finset.mem_union_left
+        apply Finset.mem_union_right
+        rw [yOuterArm]
+        exact Finset.mem_image.mpr ⟨r.val,
+          Finset.mem_filter.mpr ⟨hrH, hrOut, le_rfl⟩, by rw [hHC]⟩
+      have hZᵢout : Zᵢ ∉ crossingBarred L₀ B.val := by
+        intro h
+        have := lower_bar_contains hbar₀two h hsH
+        exact (Finset.notMem_erase _ _) this
+      have hZₒout : Zₒ ∉ crossingBarred L₀ B.val := by
+        have hbar := lower_barred_eq_bottoms hF hB hbar₀two
+        change crossingBarred L₀ B.val = {initialSegment H k, secondInitialSegment H k} at hbar
+        rw [hbar]
+        intro h
+        have hrZ : r.val ∈ Zₒ := Finset.mem_insert_self _ _
+        have hFirst : initialSegment H k ⊆ Q := initialSegment_mono H (by omega)
+        have hSecond : secondInitialSegment H k ⊆ Q := by
+          intro x hx
+          rcases Finset.mem_union.mp hx with hx | hx
+          · exact initialSegment_mono H (by omega) hx
+          · exact (Finset.mem_sdiff.mp hx).1
+        simp only [Finset.mem_insert, Finset.mem_singleton] at h
+        rcases h with h | h
+        · exact hrOut (hFirst (h ▸ hrZ))
+        · exact hrOut (hSecond (h ▸ hrZ))
+      have hqs : q ≠ s.val := fun h => hqI (h.symm ▸ hCI hsH)
+      have hqZ : q ∈ Zᵢ := Finset.mem_erase.mpr ⟨hqs, hqQ⟩
+      have hbar₁ : crossingBarred L₁ A.val = {A.val} :=
+        crossingBarred_eq_singleton_of_card_one hA hbar₁one
+      have hSourceI := crossingFailure_up_source_mem_crossingBarred hF hfail hZᵢ hZᵢout hqZ heq
+      have hSourceO := crossingFailure_up_source_mem_crossingBarred hF hfail hZₒ hZₒout
+        (Finset.mem_insert_self r.val C) her
+      rw [hbar₁] at hSourceI hSourceO
+      have hEqI : insert e (Zᵢ.erase q) = A.val := by simpa using hSourceI
+      have hEqO : insert e (Zₒ.erase r.val) = A.val := by simpa using hSourceO
+      have hrC : r.val ∉ C := fun h => hrI (hCI h)
+      have hsSourceO : s.val ∈ insert e (Zₒ.erase r.val) := by simp [Zₒ, hrC, hsH]
+      have hsSourceI : s.val ∉ insert e (Zᵢ.erase q) := by simp [Zᵢ, s.property]
+      exact hsSourceI (hEqI.symm ▸ (hEqO ▸ hsSourceO))
+  · obtain ⟨Y, hY, hbad⟩ := exists_cliqueSum_of_crossingBarred_card_two hA hbar₁two
+    obtain ⟨r, s, hrH, hrOut, hsH, hrow⟩ :=
+      link_cliqueSum_yFamily_row hF ⟨A.val, hA⟩ (raw_link_cliqueSum_to_punctured hbad)
+    change r.val ∈ H at hrH
+    change r.val ∉ initialSegment H k at hrOut
+    rw [hHI] at hrOut
+    let D := initialSegment G (k - 2)
+    have hHD : initialSegment H (k - 2) = D :=
+      initialSegment_erase_eq_self_of_notMem (by omega)
+        (fun h => heI (initialSegment_mono G (by omega) h))
+    change s.val ∈ initialSegment H (k - 2) at hsH
+    rw [hHD] at hsH
+    have hk3 : 3 ≤ k := by
+      have := (Finset.mem_filter.mp hsH).2
+      omega
+    have hDC : D ⊆ C := initialSegment_mono G (by omega)
+    have hDcard : D.card = k - 2 := card_initialSegment_of_le (by omega)
+    have hCDcard : (C \ D).card = 1 := by
+      rw [Finset.card_sdiff_of_subset hDC, hCcard, hDcard]; omega
+    have hICcard : (I \ C).card = 1 := by
+      rw [Finset.card_sdiff_of_subset hCI, hIcard, hCcard]; omega
+    obtain ⟨t, ht⟩ := Finset.card_pos.mp (by omega : 0 < (C \ D).card)
+    obtain ⟨p, hp⟩ := Finset.card_pos.mp (by omega : 0 < (I \ C).card)
+    have htC := (Finset.mem_sdiff.mp ht).1
+    have htD := (Finset.mem_sdiff.mp ht).2
+    have hpI := (Finset.mem_sdiff.mp hp).1
+    have hpC := (Finset.mem_sdiff.mp hp).2
+    have htp : t ≠ p := by intro h; exact hpC (h ▸ htC)
+    have htI : t ∈ I := hCI htC
+    have hte : t ≠ e := (below_e htI).ne
+    have hpe : p ≠ e := (below_e hpI).ne
+    have htr : t ≠ r.val := fun h => hrOut (h ▸ htI)
+    have hpr : p ≠ r.val := fun h => hrOut (h ▸ hpI)
+    have hpD : p ∉ D := fun h => hpC (hDC h)
+    let W := insert e (insert r.val D)
+    have hW : W ∈ L₁ := by
+      change L₁ = (yFamily H (k - 1) r.val s.val).image (fun X => insert e X) at hrow
+      rw [hrow]
+      apply Finset.mem_image.mpr
+      refine ⟨insert r.val D, ?_, rfl⟩
+      apply Finset.mem_union_left
+      apply Finset.mem_union_right
+      rw [yOuterArm]
+      apply Finset.mem_image.mpr
+      refine ⟨r.val, Finset.mem_filter.mpr ⟨hrH, ?_, le_rfl⟩, ?_⟩
+      · simpa [show k - 1 + 1 = k by omega, hHI] using hrOut
+      · rw [show k - 1 - 1 = k - 2 by omega, hHD]
+    have hWout : W ∉ crossingBarred L₁ A.val := by
+      have hbar := upper_barred_eq_bottoms hF hA hbar₁two
+      change crossingBarred L₁ A.val =
+        {insert e (initialSegment H (k - 1)), insert e (secondInitialSegment H (k - 1))} at hbar
+      rw [hbar]
+      have hrC : r.val ∉ initialSegment H (k - 1) := by rw [hHC]; exact fun h => hrOut (hCI h)
+      have hrSecond : r.val ∉ secondInitialSegment H (k - 1) := by
+        intro h
+        have hsub : secondInitialSegment H (k - 1) ⊆ initialSegment H k := by
+          intro x hx
+          rcases Finset.mem_union.mp hx with hx | hx
+          · exact initialSegment_mono H (by omega) hx
+          · exact initialSegment_mono H (by omega) (Finset.mem_sdiff.mp hx).1
+        exact hrOut (hHI ▸ hsub h)
+      have hrW : r.val ∈ W := by simp [W]
+      intro h
+      simp only [Finset.mem_insert, Finset.mem_singleton] at h
+      rcases h with h | h
+      · have := h ▸ hrW; simpa [r.property, hrC] using this
+      · have := h ▸ hrW; simpa [r.property, hrSecond] using this
+    have htW : t ∉ W := by simp [W, hte, htr, htD]
+    have hpW : p ∉ W := by simp [W, hpe, hpr, hpD]
+    have htwo : 2 ≤ (I \ W).card := by
+      have := Finset.one_lt_card.mpr
+        ⟨t, Finset.mem_sdiff.mpr ⟨htI, htW⟩, p, Finset.mem_sdiff.mpr ⟨hpI, hpW⟩, htp⟩
+      omega
+    have hcount := crossingFailure_down_count_le_two hF hfail hW hWout hB
+    rw [hPre] at hcount
+    have hbar₀two : (crossingBarred L₀ B.val).card = 2 := by
+      change (crossingBarred (layerBelow F e) B.val).card = 2
+      omega
+    have htarget := crossingFailure_down_target_mem_crossingBarred hF hfail hW hWout
+      (below_e hpI) hpW
+    have htTarget := lower_bar_contains hbar₀two htarget htC
+    have htNot : t ∉ insert p (W.erase e) := by simp [htp, htW]
+    exact htNot htTarget
+
+/-! ### 8.6 Direct exhaustion over the ambient order -/
+
+private theorem not_crossingFailure_general
+    {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
     {A B : ExchangeV F} (hAB : A ≠ B) (hnotexc : ¬ IsCliqueSum F A B)
-    {e : Fin n} (heA : e ∈ A.val) (heB : e ∉ B.val) :
+    {e : α} (heA : e ∈ A.val) (heB : e ∉ B.val) :
     ¬ crossingFailure F A.val B.val e := by
   have hA : A.val ∈ layerAbove F e := Finset.mem_filter.mpr ⟨A.prop, heA⟩
   have hB : B.val ∈ layerBelow F e := Finset.mem_filter.mpr ⟨B.prop, heB⟩
@@ -8909,9 +8757,9 @@ private theorem not_crossingFailure_fin
   rcases hAboveCases with hAboveOne | hAboveTwo
   · rcases hBelowCases with hBelowOne | hBelowTwo
     · exact not_crossingFailure_of_layer_cards_one hF hAB heA heB hAboveOne hBelowOne
-    · exact not_crossingFailure_of_upper_singleton hF heA heB hAboveOne hBelowTwo
+    · exact not_crossingFailure_of_singleton hF heA heB (Or.inl ⟨hAboveOne, hBelowTwo⟩)
   · rcases hBelowCases with hBelowOne | hBelowTwo
-    · exact not_crossingFailure_of_lower_singleton_dual hF heA heB hAboveTwo hBelowOne
+    · exact not_crossingFailure_of_singleton hF heA heB (Or.inr ⟨hAboveTwo, hBelowOne⟩)
     · intro hfail
       obtain ⟨hrangeLow, hrangeHigh⟩ :=
         crossingFailure_range_reduction hF hfail hA hB hAboveTwo hBelowTwo
@@ -8925,51 +8773,10 @@ private theorem not_crossingFailure_fin
       · exact not_crossingFailure_of_rank_succ_eq_pred
           hF hA hB hAboveTwo hBelowTwo hpred hfail
       · exact not_crossingFailure_at_k hF heA heB hAboveTwo hBelowTwo hk hnotexc hfail
-      · exact not_crossingFailure_of_upper_regimes_dual hF hground heA heB
-          hAboveTwo hBelowTwo (Or.inl hsucc) hnotexc hfail
-      · exact not_crossingFailure_of_upper_regimes_dual hF hground heA heB
-          hAboveTwo hBelowTwo (Or.inr hsuccsucc) hnotexc hfail
-
-private theorem not_crossingFailure_general
-    {F : Finset (Finset α)} {k : ℕ} (hF : IsShifted F k)
-    {A B : ExchangeV F} (hAB : A ≠ B) (hnotexc : ¬ IsCliqueSum F A B)
-    {e : α} (heA : e ∈ A.val) (heB : e ∉ B.val) :
-    ¬ crossingFailure F A.val B.val e := by
-  let G := usedGround F
-  have hFG : ∀ X ∈ F, X ⊆ G := fun X hX => mem_usedGround_of_mem_family hX
-  have hAG : A.val ⊆ G := hFG A.val A.prop
-  have hBG : B.val ⊆ G := hFG B.val B.prop
-  have heG : e ∈ G := hAG heA
-  let Fi := groundIndexFamily G F
-  let Ai : ExchangeV Fi := groundIndexExchangeEquiv G F hFG A
-  let Bi : ExchangeV Fi := groundIndexExchangeEquiv G F hFG B
-  let ie : Fin G.card := (G.orderIsoOfFin rfl).symm ⟨e, heG⟩
-  have hFi : IsShifted Fi k := isShifted_groundIndexFamily G hF hFG
-  have hground : usedGround Fi = Finset.univ := by
-    simpa [Fi, G] using usedGround_groundIndexFamily_usedGround F
-  have hAiBi : Ai ≠ Bi := by
-    intro h
-    exact hAB ((groundIndexExchangeEquiv G F hFG).injective h)
-  have hnoti : ¬ IsCliqueSum Fi Ai Bi := by
-    intro hbad
-    apply hnotexc
-    exact (isCliqueSum_iso_iff (exchangeGraph_groundIndexIso G F hFG)).mpr hbad
-  have hie : G.orderEmbOfFin rfl ie = e := by
-    exact congrArg Subtype.val ((G.orderIsoOfFin rfl).apply_symm_apply ⟨e, heG⟩)
-  have hieAi : ie ∈ Ai.val := by
-    change ie ∈ groundIndexSet G A.val
-    rw [mem_groundIndexSet_iff]
-    exact hie ▸ heA
-  have hieBi : ie ∉ Bi.val := by
-    change ie ∉ groundIndexSet G B.val
-    rw [mem_groundIndexSet_iff]
-    exact hie ▸ heB
-  have hNoIndexed : ¬ crossingFailure Fi Ai.val Bi.val ie :=
-    not_crossingFailure_fin hFi hground hAiBi hnoti hieAi hieBi
-  intro hfail
-  apply hNoIndexed
-  simpa [Fi, Ai, Bi, ie, groundIndexExchangeEquiv] using
-    crossingFailure_groundIndex G hFG hAG hBG heG hfail
+      · exact not_crossingFailure_at_k_succ hF heA heB
+          hAboveTwo hBelowTwo hsucc hnotexc hfail
+      · exact not_crossingFailure_at_k_add_two hF heA heB
+          hAboveTwo hBelowTwo hsuccsucc hfail
 
 /-- **crossing lemma**, `STEP_LEMMA_2026-08-15.md` §0. -/
 theorem crossingLemma {F : Finset (Finset α)} {κ : ℕ} (hF : IsShifted F κ)

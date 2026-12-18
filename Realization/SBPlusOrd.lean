@@ -82,6 +82,8 @@ than repeating a numeric count here.
 import Realization.QStar
 import Realization.TightUnion
 import Realization.Observation0
+import Realization.AlternatingWalk
+import Realization.InvariantBlock
 import Realization.TheoremOne
 import Realization.LemmaRCore
 import Realization.QuotientAdjacency
@@ -91,7 +93,6 @@ import Realization.InterfaceSaturation
 namespace Brualdi.RealizationGraph.SBPlusOrd
 
 open Brualdi.Ledger
-open Brualdi.RealizationGraph
 open Brualdi.RealizationGraph
 open scoped symmDiff
 
@@ -317,7 +318,7 @@ theorem quotient_adjacency (d : V → ℕ) (v : V) (S T : QuotientV d v) (hST : 
 /-! ## 1b. THE BRIDGE — attaching `(Q*)` to the quotient (manuscript Theorem 5.3, Corollary 5.5)
 
 **Why this section exists, and why it is the most important gap the lane had.** `QStar.lean` proves
-`(Q*)` completely — 252 declarations, no `sorry`, no cited axiom. **It was connected to nothing.**
+`(Q*)` completely — 227 declarations, no `sorry`, no cited axiom. **It was connected to nothing.**
 `qstar` is a theorem about `exchangeGraph F` for a *shifted family* `F`; everything here speaks of
 `quotientGraph d v`; and until this section **nothing in Lean said those are the same object**, so
 §7's proof could not be invoked about a realization graph at all. Measured 2026-08-18: `qstar`
@@ -446,6 +447,86 @@ theorem exists_realization_unit_transfer {W : Type u} [Fintype W] [DecidableEq W
       · rw [transferGraph_degree_other (G := G.graph) hxi hxj hxw, G.degree_eq x]
         simp [Function.update, hxi, hxj]
 
+/-- The neighborhood exchange in Theorem 5.3, without an auxiliary linear order.
+This is the existing residual unit-transfer proof extracted from `quotientFamily_isShifted`. -/
+theorem neighborhood_exchange {d : V → ℕ} {v : V} {X : Finset V} {i j : V}
+    (hX : HasRealizationWithNeighborSet d v X) (hjX : j ∈ X) (hiX : i ∉ X)
+    (hiv : i ≠ v) (hdji : d j ≤ d i) :
+    HasRealizationWithNeighborSet d v (insert i (X.erase j)) := by
+  classical
+  obtain ⟨G, hG⟩ := hX
+  have hvX : v ∉ X := by
+    intro hv
+    exact G.graph.irrefl ((G.mem_neighborFinset v v).mp (by rwa [hG]))
+  have hjv : j ≠ v := by intro h; exact hvX (h ▸ hjX)
+  have hposX : ∀ u ∈ X, 0 < d u := by
+    intro u huX
+    have huv : G.graph.Adj v u := (G.mem_neighborFinset v u).mp (by rwa [hG])
+    rw [← G.degree_eq u, ← SimpleGraph.card_neighborFinset_eq_degree]
+    exact Finset.card_pos.mpr ⟨v, by
+      simpa [SimpleGraph.mem_neighborFinset] using huv.symm⟩
+  have hjpos : 0 < d j := hposX j hjX
+  let ii : {u : V // u ≠ v} := ⟨i, hiv⟩
+  let jj : {u : V // u ≠ v} := ⟨j, hjv⟩
+  let f : {u : V // u ≠ v} → ℕ := residualDegree d v X
+  have hji : j ≠ i := by intro h; subst j; exact hiX hjX
+  have hiij : ii ≠ jj := by
+    intro h
+    exact hji.symm (congrArg Subtype.val h)
+  have hltResidual : f jj < f ii := by
+    simp [f, ii, jj, residualDegree, hjX, hiX]
+    omega
+  have hf : Graphical f := by
+    exact observation0_delete_direction ⟨G, hG⟩
+  let R : Realization f := realizationOfGraphical hf
+  have htrans :
+      Graphical (Function.update (Function.update f ii (f ii - 1)) jj (f jj + 1)) :=
+    exists_realization_unit_transfer R hiij hltResidual
+  let Y : Finset V := insert i (X.erase j)
+  have hresidual :
+      residualDegree d v Y =
+        Function.update (Function.update f ii (f ii - 1)) jj (f jj + 1) := by
+    funext z
+    by_cases hzi : z = ii
+    · subst z
+      simp [Y, f, ii, jj, residualDegree, hiij, hiX]
+    · by_cases hzj : z = jj
+      · subst z
+        simp [Y, f, ii, jj, residualDegree, hji, hjX]
+        omega
+      · have hzival : z.val ≠ i := by
+          intro h
+          apply hzi
+          exact Subtype.ext h
+        have hzjval : z.val ≠ j := by
+          intro h
+          apply hzj
+          exact Subtype.ext h
+        simp [Y, f, ii, jj, residualDegree, hzi, hzj, hzival, hzjval]
+  have hYv : v ∉ Y := by
+    simp [Y, hiv.symm, hvX]
+  have hYcard : Y.card = d v := by
+    have hXcard : X.card = d v := by
+      rw [← hG]
+      simp [Realization.neighborFinset, SimpleGraph.card_neighborFinset_eq_degree,
+        G.degree_eq v]
+    have hiErase : i ∉ X.erase j := by simp [hiX]
+    change (insert i (X.erase j)).card = d v
+    rw [Finset.card_insert_of_notMem hiErase, Finset.card_erase_of_mem hjX, hXcard]
+    have hdvpos : 0 < d v := by
+      rw [← hXcard]
+      exact Finset.card_pos.mpr ⟨j, hjX⟩
+    omega
+  have hYpos : ∀ u, u ∈ Y → 0 < d u := by
+    intro u huY
+    rcases Finset.mem_insert.mp huY with rfl | hu
+    · omega
+    · exact hposX u (Finset.mem_of_mem_erase hu)
+  apply observation0_add_direction hYv hYcard hYpos
+  rw [hresidual]
+  exact htrans
+
+
 /-- **Manuscript Theorem 5.3.** `I_v` is a shifted family of `d v`-subsets.
 
 Stated against an explicit order rather than a chosen one, so the hypotheses say exactly which orders
@@ -477,74 +558,8 @@ theorem quotientFamily_isShifted [LinearOrder V] (d : V → ℕ) (v : V)
       intro hiv
       subst i
       exact (not_lt_of_ge (hvmax j)) hij
-    have hposX : ∀ u ∈ X, 0 < d u := by
-      intro u huX
-      have huv : G.graph.Adj v u := (G.mem_neighborFinset v u).mp (by rwa [hG])
-      rw [← G.degree_eq u, ← SimpleGraph.card_neighborFinset_eq_degree]
-      exact Finset.card_pos.mpr ⟨v, by
-        simpa [SimpleGraph.mem_neighborFinset] using huv.symm⟩
-    have hjpos : 0 < d j := hposX j hjX
-    have hdji : d j ≤ d i := hmono i j hiv hjv hij
-    let ii : {u : V // u ≠ v} := ⟨i, hiv⟩
-    let jj : {u : V // u ≠ v} := ⟨j, hjv⟩
-    let f : {u : V // u ≠ v} → ℕ := residualDegree d v X
-    have hji : j ≠ i := ne_of_gt hij
-    have hiij : ii ≠ jj := by
-      intro h
-      exact (ne_of_lt hij) (congrArg Subtype.val h)
-    have hltResidual : f jj < f ii := by
-      simp [f, ii, jj, residualDegree, hjX, hiX]
-      omega
-    have hf : Graphical f := by
-      exact observation0_delete_direction ⟨G, hG⟩
-    let R : Realization f := realizationOfGraphical hf
-    have htrans :
-        Graphical (Function.update (Function.update f ii (f ii - 1)) jj (f jj + 1)) :=
-      exists_realization_unit_transfer R hiij hltResidual
-    let Y : Finset V := insert i (X.erase j)
-    have hresidual :
-        residualDegree d v Y =
-          Function.update (Function.update f ii (f ii - 1)) jj (f jj + 1) := by
-      funext z
-      by_cases hzi : z = ii
-      · subst z
-        simp [Y, f, ii, jj, residualDegree, hiij, hiX]
-      · by_cases hzj : z = jj
-        · subst z
-          simp [Y, f, ii, jj, residualDegree, hji, hjX]
-          omega
-        · have hzival : z.val ≠ i := by
-            intro h
-            apply hzi
-            exact Subtype.ext h
-          have hzjval : z.val ≠ j := by
-            intro h
-            apply hzj
-            exact Subtype.ext h
-          simp [Y, f, ii, jj, residualDegree, hzi, hzj, hzival, hzjval]
-    have hYv : v ∉ Y := by
-      simp [Y, hiv.symm, hvX]
-    have hYcard : Y.card = d v := by
-      have hXcard : X.card = d v := by
-        rw [← hG]
-        simp [Realization.neighborFinset, SimpleGraph.card_neighborFinset_eq_degree,
-          G.degree_eq v]
-      have hiErase : i ∉ X.erase j := by simp [hiX]
-      change (insert i (X.erase j)).card = d v
-      rw [Finset.card_insert_of_notMem hiErase, Finset.card_erase_of_mem hjX, hXcard]
-      have hdvpos : 0 < d v := by
-        rw [← hXcard]
-        exact Finset.card_pos.mpr ⟨j, hjX⟩
-      omega
-    have hYpos : ∀ u, u ∈ Y → 0 < d u := by
-      intro u huY
-      rcases Finset.mem_insert.mp huY with rfl | hu
-      · omega
-      · exact hposX u (Finset.mem_of_mem_erase hu)
     apply mem_realizableNeighborhoods.mpr
-    apply observation0_add_direction hYv hYcard hYpos
-    rw [hresidual]
-    exact htrans
+    exact neighborhood_exchange ⟨G, hG⟩ hjX hiX hiv (hmono i j hiv hjv hij)
 
 /-- Such an order always exists: sort the ground by non-increasing degree and put `v` last. This is
 the only choice the bridge makes, and it is made inside proofs. -/
@@ -735,36 +750,25 @@ def Active (d : V → ℕ) : Prop :=
     HasRealizationWithNeighborSet d v S ∧ HasRealizationWithNeighborSet d v T
 
 /--
-**CITED — Brualdi (Ryser--Haber--Chen).** Richard A. Brualdi,
-*Combinatorial Matrix Classes*, Cambridge University Press (2006), Theorem 3.4.1,
-rendered p. 63, together with its displayed consequence on rendered p. 65. The equivalences
-(i)--(iii) are attributed there to Ryser [59, 62] and Haber [30], and (i) ↔ (iv) to Chen [17].
-Verbatim statement of the displayed consequence consumed here:
-
-> if `t_kl = 0` for integers `k` and `l` with `(k,l) ≠ (0,n), (m,0)`, then each matrix `A` in
-> `A(R,S)` has a decomposition of the form `A = [[J_{k,l}, X], [Y, O_{m−k,n−l}]]`. At least one of
-> the matrices `J_{k,l}` and `O_{m−k,n−l}` is nonvacuous and their positions within `A` are
-> invariant positions of `A(R,S)`.
-
-Bibliography key: `brualdiCombinatorialMatrixClasses2006`. ISBN 978-0-521-86565-4,
-Encyclopedia of Mathematics and its Applications, vol. 108. The source has no DOI.
-
-Local source pin:
-`/mnt/c/Users/jbaggett/Zotero/storage/II8WEZBG/Brualdi - 2006 - Combinatorial matrix classes.pdf`,
-SHA-256 `5779aaac8a18b6c45b2d5f72dcca37bce91e7f5d5ef0d875c0bf140ce0fe51db`.
-
-Formal scope: Theorem 3.4.1 (i) ↔ (ii) supplies `t_kl = 0` from an invariant position. The book
-states the result for nonincreasing margins; sortedness is absorbed here by relabeling rows and
-columns, which bijects the classes and carries invariant positions to invariant positions.
+**PROVED (2026-12-12), formerly a cited axiom.** An invariant position of a nonempty margin class
+forces a block of ones and a complementary block of zeros in every matrix of the class, at least one
+of them nonvacuous. This is the part of Ryser's theorem on invariant positions (Brualdi,
+*Combinatorial Matrix Classes*, Theorem 3.4.1) that Section 6.4 uses; the full theorem also places
+the blocks at the leading rows and columns of the sorted margins, which is not needed and not
+asserted. The proof is `invariantPosition_forces_block_proved` of `InvariantBlock.lean`, on the
+ambient foundations alone: orient the complete bipartite graph on rows and columns by one matrix,
+show no directed walk returns from the head of the invariant cell's arc to its tail, and take the
+set reached from the head. The statement is unchanged from the axiom it replaces.
 -/
-axiom invariantPosition_forces_block {m n : ℕ} (r : Fin m → ℕ) (s : Fin n → ℕ)
+theorem invariantPosition_forces_block {m n : ℕ} (r : Fin m → ℕ) (s : Fin n → ℕ)
     (hne : Nonempty (MarginClass r s))
     (i₀ : Fin m) (j₀ : Fin n) (hinv : ¬ CellVaries r s i₀ j₀) :
     ∃ P : Finset (Fin m), ∃ Q : Finset (Fin n),
       ((P.Nonempty ∧ Q.Nonempty) ∨ (Pᶜ.Nonempty ∧ Qᶜ.Nonempty)) ∧
       ∀ M : MarginClass r s,
         (∀ i ∈ P, ∀ j ∈ Q, M.val i j = true) ∧
-        (∀ i ∉ P, ∀ j ∉ Q, M.val i j = false)
+        (∀ i ∉ P, ∀ j ∉ Q, M.val i j = false) :=
+  invariantPosition_forces_block_proved r s hne i₀ j₀ hinv
 
 /-- The concrete interface meant by “the clique--independent incidence matrix of a split degree
 function”. Rows and columns relabel the whole ground set, the margin-class flip graph is the
@@ -1211,6 +1215,7 @@ admits grew by 26 of 161 sequences through ground order 7 — and it makes every
 the theorem the manuscript states rather than a special case. The change was made while all four
 consumers still carried `sorry`, which is the only time it is free. -/
 structure MainLine (d : V → ℕ) : Prop where
+  active : Active d
   indecomposable : ¬ TyshkevichDecomposable d
   nonbipartite : ¬ (RealizationGraph d).Colorable 2
   notK3 : NotK3Base d
@@ -1242,7 +1247,7 @@ theorem hasRealizationWithNeighborSet_image_of_perm {d : V → ℕ} {v : V} {S :
 /-! ## 3b. The four-corner configuration (manuscript §8.2)
 
 STATEMENTS FIRST. The manuscript is emphatic that Lemmas 8.3a–f are statements about **the
-configuration itself and not about the pivot we started from**: Lemma 8.3f applies Lemma 8.3e to the
+configuration itself and not about the pivot we started from**: Lemma 8.3c applies Lemma 8.3b to the
 COMPLEMENTARY sequence, which need not be the quotient of a yFamily pivot of `d`. Reading them as
 statements about `v` would be a quantifier slip of the kind that has broken an argument in this line
 of work before, so they are stated here about the configuration, with `v` present only to name the
@@ -1250,7 +1255,7 @@ corners.
 
 **ENCODING, and why this one.** In the manuscript `c, a, b, x` are `u_{k−1}, u_k, u_{k+1}, u_{k+2}`,
 four consecutive RANKS in an order that breaks degree ties by label. Recording only their degrees
-would be strictly weaker — Lemmas 8.3e and 8.3f tie a degree to `k = d v`, and it is the rank that
+would be strictly weaker — Lemmas 8.3b and 8.3c tie a degree to `k = d v`, and it is the rank that
 ties them. The ranks are therefore pinned SEMANTICALLY, by `card`, `top_block` and `tail`.
 
 No `[LinearOrder V]` is assumed, and that is a decision rather than an omission. Lemma 8.3b's proof
@@ -1449,59 +1454,14 @@ theorem lemma_8_3a_strict_outer_gaps {d : V → ℕ} {v : V} {C₀ : Finset V} {
 /-- The Erdős–Gallai slack of a degree function at rank `t`: right side minus left side. A function
 with even sum and no negative entry is graphical exactly when this is non-negative at every `t`.
 Manuscript §8.2. Stated over an arbitrary finite type so it applies both to the residuals on
-`{u // u ≠ v}` and to the complement used in Lemma 8.3f. -/
+`{u // u ≠ v}` and to the complement used in Lemma 8.3c. -/
 noncomputable def erdosGallaiSlack {W : Type*} [Fintype W] [DecidableEq W]
     (w : W → ℕ) (t : ℕ) : ℤ :=
   ((t : ℤ) * ((t : ℤ) - 1))
     + ((((Finset.univ.val.map w).sort (· ≥ ·)).drop t).map (fun z => (min z t : ℤ))).sum
     - ((((Finset.univ.val.map w).sort (· ≥ ·)).take t).map (fun z => (z : ℤ))).sum
 
-/-- **Erdős–Gallai, the sufficiency direction.** A non-negative sequence of even sum whose
-Erdős–Gallai slack is non-negative at every rank is graphical.
 
-**Source.** P. Erdős and T. Gallai, *Gráfok előírt fokú pontokkal*, Matematikai Lapok **11** (1960)
-264–274. The page range is settled from the article's own scan — eleven pages, the last printing 274
-— which refutes the widespread 264–272; recorded in `REFERENCES_VERIFIED_2026-08-16.md`. Pinned as
-`EG1960`.
-
-**Formal scope.** Only the `⟸` half of the characterization: from the numerical conditions to the
-existence of a realization. Nothing about which realization, and nothing about the converse.
-
-**THIS IS A TRUST-SURFACE DECISION AND IT WAS JEFF'S**, taken 2026-08-18 after the wave at Lemma
-8.3e isolated the missing step into a single named `have` and stopped rather than conceal it. It is
-the **seventh** cited axiom on this target.
-
-**Why citing is faithful rather than convenient.** §8.2 of the manuscript already states the full
-characterization as a known theorem, in a displayed sentence with this citation attached: *"Thus `W`
-is graphical if and only if it is non-negative, has even sum, and `F_W(t) ≥ 0` for every `t`."* The
-paper has always used this direction — 8.3e's proof says outright that non-graphicality *"supplies an
-Erdős–Gallai violating rank"*. So the axiom records a dependency the paper declares, rather than
-introducing one. What the Lean adds is that it cannot cite; it can only prove or axiomatize.
-
-**⚠ Do not confuse this with what the manuscript's §8.2 proves.** Three different things carry the Erdős–Gallai name
-here. The *slack* is a definition. *Necessity*, together with its equality case — the clique and the
-saturation that Lemma 8.3d Step 3 consumes — is one double count and is **proved** in §8.2.1, with no
-citation. Only *sufficiency*, the hard half, is taken on trust, and only here.
-
-**It is the one cited axiom on this surface that is squarely a Mathlib gap**, and discharging it
-would retire it: the development already carries necessity in set form, which is the natural first
-half of a full treatment. Recorded as a direction in `topics/PROBLEM_BENCH.md`. -/
-axiom erdos_gallai_sufficiency {W : Type u} [Fintype W] [DecidableEq W] (w : W → ℕ)
-    (heven : Even (∑ u : W, w u))
-    (hslack : ∀ t : ℕ, t ≤ Fintype.card W → 0 ≤ erdosGallaiSlack w t) :
-    Graphical w
-
-/-- The contrapositive, in the form Lemma 8.3e consumes: a non-graphical sequence of even sum has a
-negative slack at some rank. Stated separately so the axiom is invoked at exactly one place and the
-dependency stays legible at the call site, as `realizationGraph_preconnected`'s is. -/
-theorem exists_neg_slack_of_not_graphical {W : Type u} [Fintype W] [DecidableEq W] (w : W → ℕ)
-    (heven : Even (∑ u : W, w u)) (hng : ¬ Graphical w) :
-    ∃ t : ℕ, t ≤ Fintype.card W ∧ erdosGallaiSlack w t < 0 := by
-  by_contra hcon
-  push_neg at hcon
-  exact hng (erdos_gallai_sufficiency w heven (fun t ht => by
-    have := hcon t ht
-    omega))
 
 omit [DecidableEq V] in
 /-- Every member of a realizable neighborhood has positive degree. -/
@@ -1516,20 +1476,8 @@ theorem pos_degree_of_mem_realizable {d : V → ℕ} {v : V} {S : Finset V}
   rw [← G.graph.card_neighborFinset_eq_degree]
   exact Finset.card_pos.mpr ⟨v, hvN⟩
 
-/-- The forbidden residual `D`, of the corner `{a, x}`. Manuscript §8.2. -/
-noncomputable def fourCornerD (d : V → ℕ) (v : V) (C₀ : Finset V) (a x : V) :
-    {u : V // u ≠ v} → ℕ :=
-  residualDegree d v (insert a (insert x C₀))
 
-/-- The graphical residual `U`, of the corner `{c, x}`. Manuscript §8.2. -/
-noncomputable def fourCornerU (d : V → ℕ) (v : V) (C₀ : Finset V) (c x : V) :
-    {u : V // u ≠ v} → ℕ :=
-  residualDegree d v (insert c (insert x C₀))
 
-/-- The graphical residual `V`, of the corner `{a, b}`. Manuscript §8.2. -/
-noncomputable def fourCornerV (d : V → ℕ) (v : V) (C₀ : Finset V) (a b : V) :
-    {u : V // u ≠ v} → ℕ :=
-  residualDegree d v (insert a (insert b C₀))
 
 /-- **The sorting kernel of §8.2, in one place.** If every value of `A` dominates every value of
 `B`, sorting the sum concatenates the sorted blocks.
@@ -1552,772 +1500,7 @@ private lemma sort_add_of_high (A B : Multiset ℕ)
     simpa only [Multiset.sort_eq] using
       (Multiset.coe_add (A.sort (· ≥ ·)) (B.sort (· ≥ ·)))
 
-/-- **Lemma 8.3b, in the form its consumers use.** Manuscript §8.2 proves stability of the top `k−1`
-sorted entries and then derives, in closed form, the two slack identities at rank `k−1` that the rest
-of the section actually consumes. Those identities are stated here directly.
 
-Writing `σ = F_D(k−1)`, `p = d a`, `q = d b`, `s = d x` and `k = d v`:
-
-    F_{c,x}(k−1) = σ + 1 + [p ≤ k−1],      F_{a,b}(k−1) = σ − [q ≤ k−1] + [s ≤ k−1].
-
-**Why this form and not the sorted-entry statement.** The manuscript's Lemma 8.3b says the top `k−1`
-entries of all six residuals are the `C₀` values together with `c`'s. That is a statement about sorted
-lists, and stating it would drag list-sorting reasoning into the interface for no gain: every later
-use is through these two identities. Recording the consumed form keeps the obligation honest and the
-statement checkable. The derivation itself — subtract the closed form for the `{a,x}` corner from
-those for `{c,x}` and `{a,b}`, then use `m(y) − m(y−1) = [y ≤ k−1]` — is part of this proof. -/
-theorem lemma_8_3b_slack_identities {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
-    (hfc : FourCorner d v C₀ c a b x) :
-    erdosGallaiSlack (fourCornerU d v C₀ c x) (d v - 1)
-        = erdosGallaiSlack (fourCornerD d v C₀ a x) (d v - 1)
-          + 1 + (if d a ≤ d v - 1 then 1 else 0) ∧
-      erdosGallaiSlack (fourCornerV d v C₀ a b) (d v - 1)
-        = erdosGallaiSlack (fourCornerD d v C₀ a x) (d v - 1)
-          - (if d b ≤ d v - 1 then 1 else 0) + (if d x ≤ d v - 1 then 1 else 0) := by
-  classical
-  let W := {u : V // u ≠ v}
-  let t := d v - 1
-  have slack_eq_of_top_block (f : W → ℕ) (P : W → Prop) [DecidablePred P]
-      (hcard : (Finset.univ.filter P).card = t)
-      (hhigh : ∀ z, P z → ∀ y, ¬ P y → f z ≥ f y) :
-      erdosGallaiSlack f t =
-        ((t : ℤ) * ((t : ℤ) - 1))
-          + ∑ z ∈ Finset.univ.filter (fun z ↦ ¬ P z), (min (f z) t : ℤ)
-          - ∑ z ∈ Finset.univ.filter P, (f z : ℤ) := by
-    let I : Multiset W := Finset.univ.val
-    let If : Multiset W := I.filter P
-    let Io : Multiset W := I.filter (fun z ↦ ¬ P z)
-    let A : Multiset ℕ := If.map f
-    let B : Multiset ℕ := Io.map f
-    have hI : If + Io = I := Multiset.filter_add_not P I
-    have hAcard : A.card = t := by
-      simp only [A, Multiset.card_map]
-      change (Finset.univ.filter P).card = t
-      exact hcard
-    have hsort : (Finset.univ.val.map f).sort (· ≥ ·) =
-        A.sort (· ≥ ·) ++ B.sort (· ≥ ·) := by
-      change (I.map f).sort (· ≥ ·) = _
-      rw [← hI, Multiset.map_add]
-      apply sort_add_of_high A B
-      intro z hz y hy
-      obtain ⟨u, hu, rfl⟩ := Multiset.mem_map.mp hz
-      obtain ⟨w, hw, rfl⟩ := Multiset.mem_map.mp hy
-      exact hhigh u (Multiset.mem_filter.mp hu).2 w (Multiset.mem_filter.mp hw).2
-    have hlen : (A.sort (· ≥ ·)).length = t := by simp [hAcard]
-    have hdropA : (A.sort (· ≥ ·)).drop t = [] :=
-      List.drop_eq_nil_of_le (le_of_eq hlen)
-    have htakeA : (A.sort (· ≥ ·)).take t = A.sort (· ≥ ·) :=
-      List.take_of_length_le (le_of_eq hlen)
-    have hdrop : ((Finset.univ.val.map f).sort (· ≥ ·)).drop t =
-        B.sort (· ≥ ·) := by
-      rw [hsort, List.drop_append, hlen, hdropA]
-      simp
-    have htake : ((Finset.univ.val.map f).sort (· ≥ ·)).take t =
-        A.sort (· ≥ ·) := by
-      rw [hsort, List.take_append, hlen, htakeA]
-      simp
-    have coe_sum (l : List ℕ) : (show List ℤ from l).sum = (l.sum : ℤ) := by
-      induction l with
-      | nil => rfl
-      | cons z l ih =>
-          change (z : ℤ) + (show List ℤ from l).sum = ((z + l.sum : ℕ) : ℤ)
-          rw [ih, Nat.cast_add]
-    have min_sum (l : List ℕ) :
-        (l.map (fun z ↦ (min z t : ℤ))).sum = ((l.map (fun z ↦ min z t)).sum : ℤ) := by
-      induction l with
-      | nil => rfl
-      | cons z l ih =>
-          change (min z t : ℤ) + (l.map (fun z ↦ (min z t : ℤ))).sum =
-            (((min z t) + (l.map (fun z ↦ min z t)).sum : ℕ) : ℤ)
-          rw [ih, Nat.cast_add]
-          norm_cast
-    have htail :
-        ((B.sort (· ≥ ·)).map (fun z ↦ (min z t : ℤ))).sum =
-          ∑ z ∈ Finset.univ.filter (fun z : W ↦ ¬ P z), (min (f z) t : ℤ) := by
-      rw [min_sum]
-      norm_cast
-      change ((B.sort (· ≥ ·)).map (fun z ↦ min z t)).sum =
-        ((Io.map (fun z ↦ min (f z) t)).sum)
-      rw [← Multiset.sum_coe, ← Multiset.map_coe, Multiset.sort_eq]
-      simp [B, Multiset.map_map, Function.comp_def]
-    have htop :
-        ((A.sort (· ≥ ·)).map (fun z ↦ (z : ℤ))).sum =
-          ∑ z ∈ Finset.univ.filter P, (f z : ℤ) := by
-      simp only [List.map_id_fun', id_eq]
-      rw [coe_sum]
-      norm_cast
-      change (A.sort (· ≥ ·)).sum = (If.map f).sum
-      rw [← Multiset.sum_coe, Multiset.sort_eq]
-    unfold erdosGallaiSlack
-    rw [hdrop, htake, htail, htop]
-  let D : W → ℕ := fourCornerD d v C₀ a x
-  let U : W → ℕ := fourCornerU d v C₀ c x
-  let R : W → ℕ := fourCornerV d v C₀ a b
-  let H : Finset V := insert c C₀
-  let P : W → Prop := fun z ↦ z.val ∈ H
-  let cv : W := ⟨c, hfc.ne_pivot.1⟩
-  let av : W := ⟨a, hfc.ne_pivot.2.1⟩
-  let bv : W := ⟨b, hfc.ne_pivot.2.2.1⟩
-  let xv : W := ⟨x, hfc.ne_pivot.2.2.2⟩
-  have hgaps := lemma_8_3a_strict_outer_gaps hfc
-  have hp_lt_r : d a < d c := hgaps.1
-  have hs_lt_q : d x < d b := hgaps.2
-  have hq_le_p : d b ≤ d a := hfc.ordered.2.1
-  have hk : C₀.card + 2 = d v := hfc.card
-  have hbpos : 0 < d b := by omega
-  have hapos : 0 < d a := by omega
-  have hcpos : 0 < d c := by omega
-  have degree_pos_of_mem_corner (S : Finset V)
-      (hS : HasRealizationWithNeighborSet d v S) (z : V) (hzS : z ∈ S) : 0 < d z := by
-    obtain ⟨G, hG⟩ := hS
-    have hzN : z ∈ G.neighborFinset v := by simpa [hG] using hzS
-    have hvN : v ∈ G.graph.neighborFinset z := by
-      simpa [SimpleGraph.mem_neighborFinset] using (G.mem_neighborFinset v z).mp hzN |>.symm
-    rw [← G.degree_eq_apply z]
-    change 0 < G.graph.degree z
-    rw [← G.graph.card_neighborFinset_eq_degree]
-    exact Finset.card_pos.mpr ⟨v, hvN⟩
-  have hxpos : 0 < d x :=
-    degree_pos_of_mem_corner _ hfc.corner_cx x (by simp)
-  have block_card (K : Finset V) (hvK : v ∉ K) :
-      (Finset.univ.filter (fun z : W ↦ z.val ∈ K)).card = K.card := by
-    apply Finset.card_bij (fun z _ ↦ z.val)
-    · intro z hz
-      exact (Finset.mem_filter.mp hz).2
-    · intro z₁ _ z₂ _ heq
-      exact Subtype.ext heq
-    · intro z hz
-      have hzv : z ≠ v := by
-        intro heq
-        subst z
-        exact hvK hz
-      refine ⟨⟨z, hzv⟩, ?_, rfl⟩
-      simp [hz]
-  have hvH : v ∉ H := by
-    simp [H, hfc.ne_pivot.1.symm, hfc.pivot_not_mem]
-  have hHcard : H.card = t := by
-    have hcC : c ∉ C₀ := hfc.not_mem.1
-    simp [H, t, hcC]
-    omega
-  have hPcard : (Finset.univ.filter P).card = t := by
-    rw [block_card H hvH, hHcard]
-  have hdegree_out (y : W) (hy : ¬ P y) : d y.val ≤ d a := by
-    have hyC : y.val ∉ C₀ := by
-      intro h
-      apply hy
-      simp [P, H, h]
-    have hyc : y.val ≠ c := by
-      intro h
-      apply hy
-      simp [P, H, h]
-    by_cases hya : y.val = a
-    · simpa [hya]
-    by_cases hyb : y.val = b
-    · simpa [hyb] using hfc.ordered.2.1
-    by_cases hyx : y.val = x
-    · simpa [hyx] using hfc.ordered.1.trans hfc.ordered.2.1
-    exact (hfc.tail y.val y.property hyC hyc hya hyb hyx).trans
-      (hfc.ordered.1.trans hfc.ordered.2.1)
-  have high_of (f : W → ℕ)
-      (hc : d a ≤ f cv)
-      (hC : ∀ (z : V) (hzv : z ≠ v), z ∈ C₀ → d a ≤ f ⟨z, hzv⟩)
-      (hbelow : ∀ y, f y ≤ d y.val) :
-      ∀ z, P z → ∀ y, ¬ P y → f z ≥ f y := by
-    rintro ⟨z, hzv⟩ hz y hy
-    have hfy : f y ≤ d a := (hbelow y).trans (hdegree_out y hy)
-    have hfz : d a ≤ f ⟨z, hzv⟩ := by
-      simp only [P, H, Finset.mem_insert] at hz
-      rcases hz with hzc | hzC
-      · subst z
-        simpa [cv] using hc
-      · exact hC z hzv hzC
-    omega
-  have hDc : D cv = d c := by
-    simp [D, cv, fourCornerD, residualDegree, hfc.distinct.1,
-      hfc.distinct.2.2.1, hfc.not_mem.1]
-  have hUc : U cv = d c - 1 := by
-    simp [U, cv, fourCornerU, residualDegree]
-  have hRc : R cv = d c := by
-    simp [R, cv, fourCornerV, residualDegree, hfc.distinct.1,
-      hfc.distinct.2.1, hfc.not_mem.1]
-  have hDC (z : V) (hzv : z ≠ v) (hzC : z ∈ C₀) :
-      D ⟨z, hzv⟩ = d z - 1 := by
-    simp [D, fourCornerD, residualDegree, hzC]
-  have hUC (z : V) (hzv : z ≠ v) (hzC : z ∈ C₀) :
-      U ⟨z, hzv⟩ = d z - 1 := by
-    simp [U, fourCornerU, residualDegree, hzC]
-  have hRC (z : V) (hzv : z ≠ v) (hzC : z ∈ C₀) :
-      R ⟨z, hzv⟩ = d z - 1 := by
-    simp [R, fourCornerV, residualDegree, hzC]
-  have hDhigh : ∀ z, P z → ∀ y, ¬ P y → D z ≥ D y := by
-    apply high_of D
-    · rw [hDc]
-      omega
-    · intro z hzv hzC
-      rw [hDC z hzv hzC]
-      have := hfc.top_block z hzC
-      omega
-    · intro y
-      simp [D, fourCornerD, residualDegree]
-  have hUhigh : ∀ z, P z → ∀ y, ¬ P y → U z ≥ U y := by
-    apply high_of U
-    · rw [hUc]
-      omega
-    · intro z hzv hzC
-      rw [hUC z hzv hzC]
-      have := hfc.top_block z hzC
-      omega
-    · intro y
-      simp [U, fourCornerU, residualDegree]
-  have hRhigh : ∀ z, P z → ∀ y, ¬ P y → R z ≥ R y := by
-    apply high_of R
-    · rw [hRc]
-      omega
-    · intro z hzv hzC
-      rw [hRC z hzv hzC]
-      have := hfc.top_block z hzC
-      omega
-    · intro y
-      simp [R, fourCornerV, residualDegree]
-  have hslackD := slack_eq_of_top_block D P hPcard hDhigh
-  have hslackU := slack_eq_of_top_block U P hPcard hUhigh
-  have hslackR := slack_eq_of_top_block R P hPcard hRhigh
-  have hDa : D av = d a - 1 := by
-    simp [D, av, fourCornerD, residualDegree]
-  have hUa : U av = d a := by
-    simp [U, av, fourCornerU, residualDegree, hfc.distinct.1.symm,
-      hfc.distinct.2.2.2.2.1, hfc.not_mem.2.1]
-  have hDb : D bv = d b := by
-    simp [D, bv, fourCornerD, residualDegree, hfc.distinct.2.2.2.1.symm,
-      hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
-  have hRb : R bv = d b - 1 := by
-    simp [R, bv, fourCornerV, residualDegree]
-  have hDx : D xv = d x - 1 := by
-    simp [D, xv, fourCornerD, residualDegree]
-  have hRx : R xv = d x := by
-    simp [R, xv, fourCornerV, residualDegree, hfc.distinct.2.2.2.2.1.symm,
-      hfc.distinct.2.2.2.2.2.symm, hfc.not_mem.2.2.2]
-  have htopDU :
-      (∑ z ∈ Finset.univ.filter P, (D z : ℤ)) =
-        (∑ z ∈ Finset.univ.filter P, (U z : ℤ)) + 1 := by
-    let F : Finset W := Finset.univ.filter P
-    have hcvF : cv ∈ F := by simp [F, P, H, cv]
-    change (∑ z ∈ F, (D z : ℤ)) = (∑ z ∈ F, (U z : ℤ)) + 1
-    rw [← Finset.sum_erase_add F (fun z ↦ (D z : ℤ)) hcvF,
-      ← Finset.sum_erase_add F (fun z ↦ (U z : ℤ)) hcvF]
-    have hrest :
-        (∑ z ∈ F.erase cv, (D z : ℤ)) = ∑ z ∈ F.erase cv, (U z : ℤ) := by
-      apply Finset.sum_congr rfl
-      intro z hz
-      have hznec : z.val ≠ c := by
-        intro heq
-        have : z = cv := Subtype.ext heq
-        subst z
-        exact (Finset.mem_erase.mp hz).1 rfl
-      have hzP : P z := (Finset.mem_filter.mp (Finset.mem_erase.mp hz).2).2
-      have hzC : z.val ∈ C₀ := by
-        simp only [P, H, Finset.mem_insert] at hzP
-        exact hzP.resolve_left hznec
-      rw [hDC z.val z.property hzC, hUC z.val z.property hzC]
-    rw [hrest, hDc, hUc]
-    norm_cast
-    omega
-  have htopDR :
-      (∑ z ∈ Finset.univ.filter P, (D z : ℤ)) =
-        ∑ z ∈ Finset.univ.filter P, (R z : ℤ) := by
-    apply Finset.sum_congr rfl
-    intro z hz
-    have hzP : P z := (Finset.mem_filter.mp hz).2
-    simp only [P, H, Finset.mem_insert] at hzP
-    rcases hzP with hzc | hzC
-    · have : z = cv := Subtype.ext hzc
-      subst z
-      rw [hDc, hRc]
-    · rw [hDC z.val z.property hzC, hRC z.val z.property hzC]
-  have hminA :
-      min (U av : ℤ) (t : ℤ) = min (D av : ℤ) (t : ℤ)
-        + (if d a ≤ t then 1 else 0) := by
-    rw [hUa, hDa]
-    norm_cast
-    by_cases ha : d a ≤ t
-    · have ha' : d a - 1 ≤ t := by omega
-      simp [ha, ha', min_eq_left]
-      omega
-    · have ht : t ≤ d a := by omega
-      have ht' : t ≤ d a - 1 := by omega
-      simp [ha, ht, ht', min_eq_right]
-  have htailDU :
-      (∑ z ∈ Finset.univ.filter (fun z : W ↦ ¬ P z), min (U z : ℤ) (t : ℤ)) =
-        (∑ z ∈ Finset.univ.filter (fun z : W ↦ ¬ P z), min (D z : ℤ) (t : ℤ))
-          + (if d a ≤ t then 1 else 0) := by
-    let F : Finset W := Finset.univ.filter (fun z ↦ ¬ P z)
-    have havF : av ∈ F := by
-      simp [F, P, H, av, hfc.distinct.1.symm, hfc.not_mem.2.1]
-    change (∑ z ∈ F, min (U z : ℤ) (t : ℤ)) =
-      (∑ z ∈ F, min (D z : ℤ) (t : ℤ)) + (if d a ≤ t then 1 else 0)
-    rw [← Finset.sum_erase_add F (fun z ↦ min (U z : ℤ) (t : ℤ)) havF,
-      ← Finset.sum_erase_add F (fun z ↦ min (D z : ℤ) (t : ℤ)) havF]
-    have hrest :
-        (∑ z ∈ F.erase av, min (U z : ℤ) (t : ℤ)) =
-          ∑ z ∈ F.erase av, min (D z : ℤ) (t : ℤ) := by
-      apply Finset.sum_congr rfl
-      intro z hz
-      have hznotP : ¬ P z := (Finset.mem_filter.mp (Finset.mem_erase.mp hz).2).2
-      have hznec : z.val ≠ c := by
-        intro heq
-        apply hznotP
-        simp [P, H, heq]
-      have hznea : z.val ≠ a := by
-        intro heq
-        have : z = av := Subtype.ext heq
-        subst z
-        exact (Finset.mem_erase.mp hz).1 rfl
-      congr 1
-      simp [D, U, fourCornerD, fourCornerU, residualDegree, hznec, hznea]
-    rw [hrest, hminA]
-    omega
-  have hminB :
-      min (D bv : ℤ) (t : ℤ) = min (R bv : ℤ) (t : ℤ)
-        + (if d b ≤ t then 1 else 0) := by
-    rw [hDb, hRb]
-    norm_cast
-    by_cases hb : d b ≤ t
-    · have hb' : d b - 1 ≤ t := by omega
-      simp [hb, hb', min_eq_left]
-      omega
-    · have ht : t ≤ d b := by omega
-      have ht' : t ≤ d b - 1 := by omega
-      simp [hb, ht, ht', min_eq_right]
-  have hminX :
-      min (R xv : ℤ) (t : ℤ) = min (D xv : ℤ) (t : ℤ)
-        + (if d x ≤ t then 1 else 0) := by
-    rw [hRx, hDx]
-    norm_cast
-    by_cases hx : d x ≤ t
-    · have hx' : d x - 1 ≤ t := by omega
-      simp [hx, hx', min_eq_left]
-      omega
-    · have ht : t ≤ d x := by omega
-      have ht' : t ≤ d x - 1 := by omega
-      simp [hx, ht, ht', min_eq_right]
-  have htailDR :
-      (∑ z ∈ Finset.univ.filter (fun z : W ↦ ¬ P z), min (R z : ℤ) (t : ℤ)) =
-        (∑ z ∈ Finset.univ.filter (fun z : W ↦ ¬ P z), min (D z : ℤ) (t : ℤ))
-          - (if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0) := by
-    let F : Finset W := Finset.univ.filter (fun z ↦ ¬ P z)
-    have hbF : bv ∈ F := by
-      simp [F, P, H, bv, hfc.distinct.2.1.symm, hfc.not_mem.2.2.1]
-    have hxF : xv ∈ F := by
-      simp [F, P, H, xv, hfc.distinct.2.2.1.symm, hfc.not_mem.2.2.2]
-    have hbneX : bv ≠ xv := by
-      intro heq
-      exact hfc.distinct.2.2.2.2.2 (congr_arg Subtype.val heq)
-    have hxE : xv ∈ F.erase bv := Finset.mem_erase.mpr ⟨hbneX.symm, hxF⟩
-    change (∑ z ∈ F, min (R z : ℤ) (t : ℤ)) =
-      (∑ z ∈ F, min (D z : ℤ) (t : ℤ))
-        - (if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0)
-    rw [← Finset.sum_erase_add F (fun z ↦ min (R z : ℤ) (t : ℤ)) hbF,
-      ← Finset.sum_erase_add F (fun z ↦ min (D z : ℤ) (t : ℤ)) hbF,
-      ← Finset.sum_erase_add (F.erase bv) (fun z ↦ min (R z : ℤ) (t : ℤ)) hxE,
-      ← Finset.sum_erase_add (F.erase bv) (fun z ↦ min (D z : ℤ) (t : ℤ)) hxE]
-    have hrest :
-        (∑ z ∈ (F.erase bv).erase xv, min (R z : ℤ) (t : ℤ)) =
-          ∑ z ∈ (F.erase bv).erase xv, min (D z : ℤ) (t : ℤ) := by
-      apply Finset.sum_congr rfl
-      intro z hz
-      have hzneb : z.val ≠ b := by
-        intro heq
-        have : z = bv := Subtype.ext heq
-        subst z
-        exact (Finset.mem_erase.mp (Finset.mem_erase.mp hz).2).1 rfl
-      have hznex : z.val ≠ x := by
-        intro heq
-        have : z = xv := Subtype.ext heq
-        subst z
-        exact (Finset.mem_erase.mp hz).1 rfl
-      congr 1
-      simp [D, R, fourCornerD, fourCornerV, residualDegree, hzneb, hznex]
-    rw [hrest]
-    omega
-  constructor
-  · change erdosGallaiSlack U t = erdosGallaiSlack D t
-      + 1 + (if d a ≤ t then 1 else 0)
-    rw [hslackU, hslackD]
-    omega
-  · change erdosGallaiSlack R t = erdosGallaiSlack D t
-      - (if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0)
-    rw [hslackR, hslackD]
-    omega
-
-/-- **Lemma 8.3c (agreement above the pivot rank).** Manuscript §8.2: `F_D(j) = F_U(j)` for every
-`j ≥ k+1`, and also at `j = k` when `p > q`. Passing from `D` to `U` replaces the pair of values
-`(r, p−1)` by `(r−1, p)`, a unit transfer that changes nothing else. -/
-theorem lemma_8_3c_agreement_above_pivot {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
-    (hfc : FourCorner d v C₀ c a b x) :
-    (∀ j, d v + 1 ≤ j →
-        erdosGallaiSlack (fourCornerD d v C₀ a x) j
-          = erdosGallaiSlack (fourCornerU d v C₀ c x) j) ∧
-      (d b < d a →
-        erdosGallaiSlack (fourCornerD d v C₀ a x) (d v)
-          = erdosGallaiSlack (fourCornerU d v C₀ c x) (d v)) := by
-  classical
-  let W := {u : V // u ≠ v}
-  have slack_eq_of_sorted_block (f g : W → ℕ) (P : W → Prop) [DecidablePred P]
-      (m j : ℕ) (hcard : (Finset.univ.val.filter P).card = m)
-      (hcommon : ∀ z, ¬ P z → f z = g z)
-      (hsum : ((Finset.univ.val.filter P).map f).sum =
-        ((Finset.univ.val.filter P).map g).sum)
-      (hfhigh : ∀ z, P z → ∀ y, ¬ P y → f z ≥ f y)
-      (hghigh : ∀ z, P z → ∀ y, ¬ P y → g z ≥ g y)
-      (hmj : m ≤ j) : erdosGallaiSlack f j = erdosGallaiSlack g j := by
-    let I : Multiset W := Finset.univ.val
-    let If : Multiset W := I.filter P
-    let Io : Multiset W := I.filter (fun z => ¬ P z)
-    let Af : Multiset ℕ := If.map f
-    let Ag : Multiset ℕ := If.map g
-    let Bf : Multiset ℕ := Io.map f
-    let Bg : Multiset ℕ := Io.map g
-    have hI : If + Io = I := Multiset.filter_add_not P I
-    have hB : Bf = Bg := by
-      apply Multiset.map_congr rfl
-      intro z hz
-      exact hcommon z (Multiset.mem_filter.mp hz).2
-    have hAfcard : Af.card = m := by
-      simp [Af, If, I, hcard]
-    have hAgcard : Ag.card = m := by
-      simp [Ag, If, I, hcard]
-    have hAfsum : Af.sum = Ag.sum := hsum
-    have hsortf : (Finset.univ.val.map f).sort (· ≥ ·) =
-        Af.sort (· ≥ ·) ++ Bf.sort (· ≥ ·) := by
-      change (I.map f).sort (· ≥ ·) = _
-      rw [← hI, Multiset.map_add]
-      apply sort_add_of_high Af Bf
-      intro z hz y hy
-      obtain ⟨u, hu, rfl⟩ := Multiset.mem_map.mp hz
-      obtain ⟨w, hw, rfl⟩ := Multiset.mem_map.mp hy
-      exact hfhigh u (Multiset.mem_filter.mp hu).2 w (Multiset.mem_filter.mp hw).2
-    have hsortg : (Finset.univ.val.map g).sort (· ≥ ·) =
-        Ag.sort (· ≥ ·) ++ Bg.sort (· ≥ ·) := by
-      change (I.map g).sort (· ≥ ·) = _
-      rw [← hI, Multiset.map_add]
-      apply sort_add_of_high Ag Bg
-      intro z hz y hy
-      obtain ⟨u, hu, rfl⟩ := Multiset.mem_map.mp hz
-      obtain ⟨w, hw, rfl⟩ := Multiset.mem_map.mp hy
-      exact hghigh u (Multiset.mem_filter.mp hu).2 w (Multiset.mem_filter.mp hw).2
-    have hlenf : (Af.sort (· ≥ ·)).length = m := by simp [hAfcard]
-    have hleng : (Ag.sort (· ≥ ·)).length = m := by simp [hAgcard]
-    have hsumsort : (Af.sort (· ≥ ·)).sum = (Ag.sort (· ≥ ·)).sum := by
-      rw [← Multiset.sum_coe, Multiset.sort_eq, ← Multiset.sum_coe, Multiset.sort_eq]
-      exact hAfsum
-    have hlenfj : (Af.sort (· ≥ ·)).length ≤ j := hlenf.trans_le hmj
-    have hlengj : (Ag.sort (· ≥ ·)).length ≤ j := hleng.trans_le hmj
-    have hdropf : (Af.sort (· ≥ ·)).drop j = [] := List.drop_eq_nil_of_le hlenfj
-    have hdropg : (Ag.sort (· ≥ ·)).drop j = [] := List.drop_eq_nil_of_le hlengj
-    have htakef : (Af.sort (· ≥ ·)).take j = Af.sort (· ≥ ·) :=
-      List.take_of_length_le hlenfj
-    have htakeg : (Ag.sort (· ≥ ·)).take j = Ag.sort (· ≥ ·) :=
-      List.take_of_length_le hlengj
-    have hdrops :
-        ((Finset.univ.val.map f).sort (· ≥ ·)).drop j =
-          ((Finset.univ.val.map g).sort (· ≥ ·)).drop j := by
-      rw [hsortf, hsortg, List.drop_append, List.drop_append, hlenf, hleng,
-        hdropf, hdropg, hB]
-    have coe_sum (l : List ℕ) : (show List ℤ from l).sum = (l.sum : ℤ) := by
-      induction l with
-      | nil => rfl
-      | cons z l ih =>
-          change (z : ℤ) + (show List ℤ from l).sum = ((z + l.sum : ℕ) : ℤ)
-          rw [ih, Nat.cast_add]
-    have htakesNat :
-        (((Finset.univ.val.map f).sort (· ≥ ·)).take j).sum =
-          (((Finset.univ.val.map g).sort (· ≥ ·)).take j).sum := by
-      rw [hsortf, hsortg, List.take_append, List.take_append, hlenf, hleng,
-        htakef, htakeg, List.sum_append, List.sum_append, hB, hsumsort]
-    unfold erdosGallaiSlack
-    rw [hdrops]
-    simp only [List.map_id_fun', id_eq]
-    rw [coe_sum, coe_sum, htakesNat]
-  let D : W → ℕ := fourCornerD d v C₀ a x
-  let U : W → ℕ := fourCornerU d v C₀ c x
-  let cv : W := ⟨c, hfc.ne_pivot.1⟩
-  let av : W := ⟨a, hfc.ne_pivot.2.1⟩
-  have hgaps := lemma_8_3a_strict_outer_gaps hfc
-  have hp_lt_r : d a < d c := hgaps.1
-  have hs_lt_q : d x < d b := hgaps.2
-  have hq_le_p : d b ≤ d a := hfc.ordered.2.1
-  have hp_le_r : d a ≤ d c := hfc.ordered.2.2
-  have hs_le_q : d x ≤ d b := hfc.ordered.1
-  have hkcard : C₀.card + 2 = d v := hfc.card
-  have hapos : 0 < d a := by omega
-  have hcpos : 0 < d c := by omega
-  have hDc : D cv = d c := by
-    simp [D, cv, fourCornerD, residualDegree, hfc.distinct.1,
-      hfc.distinct.2.2.1, hfc.not_mem.1]
-  have hUc : U cv = d c - 1 := by
-    simp [U, cv, fourCornerU, residualDegree]
-  have hDa : D av = d a - 1 := by
-    simp [D, av, fourCornerD, residualDegree]
-  have hUa : U av = d a := by
-    simp [U, av, fourCornerU, residualDegree, hfc.distinct.1.symm,
-      hfc.distinct.2.2.2.2.1, hfc.not_mem.2.1]
-  have hDU_of_ne (z : W) (hzc : z.val ≠ c) (hza : z.val ≠ a) : D z = U z := by
-    simp [D, U, fourCornerD, fourCornerU, residualDegree, hzc, hza]
-  have block_card (H : Finset V) (hvH : v ∉ H) :
-      (Finset.univ.val.filter (fun z : W => z.val ∈ H)).card = H.card := by
-    change (Finset.univ.filter (fun z : W => z.val ∈ H)).card = H.card
-    apply Finset.card_bij (fun z _ => z.val)
-    · intro z hz
-      exact (Finset.mem_filter.mp hz).2
-    · intro z₁ _ z₂ _ heq
-      exact Subtype.ext heq
-    · intro z hz
-      have hzv : z ≠ v := by
-        intro h
-        subst z
-        exact hvH hz
-      refine ⟨⟨z, hzv⟩, ?_, rfl⟩
-      simp [hz]
-  have block_sum (P : W → Prop) [DecidablePred P]
-      (hPc : P cv) (hPa : P av) :
-      ((Finset.univ.val.filter P).map D).sum =
-        ((Finset.univ.val.filter P).map U).sum := by
-    let F : Finset W := Finset.univ.filter P
-    have hcvF : cv ∈ F := by simp [F, hPc]
-    have havF : av ∈ F := by simp [F, hPa]
-    have hcva : cv ≠ av := by
-      intro h
-      exact hfc.distinct.1 (congr_arg Subtype.val h)
-    have havE : av ∈ F.erase cv := Finset.mem_erase.mpr ⟨hcva.symm, havF⟩
-    change (∑ z ∈ F, D z) = ∑ z ∈ F, U z
-    rw [← Finset.sum_erase_add F D hcvF, ← Finset.sum_erase_add F U hcvF,
-      ← Finset.sum_erase_add (F.erase cv) D havE,
-      ← Finset.sum_erase_add (F.erase cv) U havE]
-    have hrest :
-        (∑ z ∈ (F.erase cv).erase av, D z) =
-          ∑ z ∈ (F.erase cv).erase av, U z := by
-      apply Finset.sum_congr rfl
-      intro z hz
-      have hznec : z.val ≠ c := by
-        intro heq
-        have : z = cv := Subtype.ext heq
-        subst z
-        exact (Finset.mem_erase.mp (Finset.mem_erase.mp hz).2).1 rfl
-      have hznea : z.val ≠ a := by
-        intro heq
-        have : z = av := Subtype.ext heq
-        subst z
-        exact (Finset.mem_erase.mp hz).1 rfl
-      exact hDU_of_ne z hznec hznea
-    rw [hrest, hDc, hUc, hDa, hUa]
-    omega
-  have block_common (P : W → Prop) [DecidablePred P]
-      (hPc : P cv) (hPa : P av) :
-      ∀ z, ¬P z → D z = U z := by
-    intro z hz
-    apply hDU_of_ne z
-    · intro heq
-      apply hz
-      have : z = cv := Subtype.ext heq
-      simpa [this] using hPc
-    · intro heq
-      apply hz
-      have : z = av := Subtype.ext heq
-      simpa [this] using hPa
-  let Hbig : Finset V := insert b (insert a (insert c C₀))
-  let Pbig : W → Prop := fun z => z.val ∈ Hbig
-  have hvHbig : v ∉ Hbig := by
-    simp [Hbig, hfc.ne_pivot.1.symm, hfc.ne_pivot.2.1.symm,
-      hfc.ne_pivot.2.2.1.symm, hfc.pivot_not_mem]
-  have hcardHbig : Hbig.card = d v + 1 := by
-    have hcC : c ∉ C₀ := hfc.not_mem.1
-    have haC : a ∉ insert c C₀ := by
-      simp [hfc.not_mem.2.1, hfc.distinct.1.symm]
-    have hbC : b ∉ insert a (insert c C₀) := by
-      simp [hfc.not_mem.2.2.1, hfc.distinct.2.1.symm,
-        hfc.distinct.2.2.2.1.symm]
-    simp [Hbig, hcC, haC, hbC]
-    omega
-  have hPbigc : Pbig cv := by simp [Pbig, Hbig, cv]
-  have hPbiga : Pbig av := by simp [Pbig, Hbig, av]
-  have hcardbig : (Finset.univ.val.filter Pbig).card = d v + 1 := by
-    rw [block_card Hbig hvHbig, hcardHbig]
-  have hcommonbig := block_common Pbig hPbigc hPbiga
-  have hsumbig := block_sum Pbig hPbigc hPbiga
-  have hDhighbig : ∀ z, Pbig z → ∀ y, ¬Pbig y → D z ≥ D y := by
-    rintro ⟨z, hzv⟩ hz ⟨y, hyv⟩ hy
-    have hDylow : D ⟨y, hyv⟩ ≤ d x := by
-      by_cases hyx : y = x
-      · subst y
-        simp [D, fourCornerD, residualDegree]
-      · have hyC : y ∉ C₀ := by
-          intro h
-          apply hy
-          simp [Pbig, Hbig, h]
-        have hyc : y ≠ c := by
-          intro h
-          apply hy
-          simp [Pbig, Hbig, h]
-        have hya : y ≠ a := by
-          intro h
-          apply hy
-          simp [Pbig, Hbig, h]
-        have hyb : y ≠ b := by
-          intro h
-          apply hy
-          simp [Pbig, Hbig, h]
-        exact (Nat.sub_le _ _).trans (hfc.tail y hyv hyC hyc hya hyb hyx)
-    have hDz : d x ≤ D ⟨z, hzv⟩ := by
-      simp only [Pbig, Hbig, Finset.mem_insert] at hz
-      rcases hz with rfl | rfl | rfl | hzC
-      · simp [D, fourCornerD, residualDegree, hfc.distinct.2.2.2.1.symm,
-          hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
-        omega
-      · simp [D, fourCornerD, residualDegree]
-        omega
-      · simp [D, fourCornerD, residualDegree, hfc.distinct.1,
-          hfc.distinct.2.2.1, hfc.not_mem.1]
-        omega
-      · simp [D, fourCornerD, residualDegree, hzC]
-        have := hfc.top_block z hzC
-        omega
-    omega
-  have hUhighbig : ∀ z, Pbig z → ∀ y, ¬Pbig y → U z ≥ U y := by
-    rintro ⟨z, hzv⟩ hz ⟨y, hyv⟩ hy
-    have hUylow : U ⟨y, hyv⟩ ≤ d x := by
-      by_cases hyx : y = x
-      · subst y
-        simp [U, fourCornerU, residualDegree]
-      · have hyC : y ∉ C₀ := by
-          intro h
-          apply hy
-          simp [Pbig, Hbig, h]
-        have hyc : y ≠ c := by
-          intro h
-          apply hy
-          simp [Pbig, Hbig, h]
-        have hya : y ≠ a := by
-          intro h
-          apply hy
-          simp [Pbig, Hbig, h]
-        have hyb : y ≠ b := by
-          intro h
-          apply hy
-          simp [Pbig, Hbig, h]
-        exact (Nat.sub_le _ _).trans (hfc.tail y hyv hyC hyc hya hyb hyx)
-    have hUz : d x ≤ U ⟨z, hzv⟩ := by
-      simp only [Pbig, Hbig, Finset.mem_insert] at hz
-      rcases hz with rfl | rfl | rfl | hzC
-      · simp [U, fourCornerU, residualDegree, hfc.distinct.2.1.symm,
-          hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
-        omega
-      · simp [U, fourCornerU, residualDegree, hfc.distinct.1.symm,
-          hfc.distinct.2.2.2.2.1, hfc.not_mem.2.1]
-        omega
-      · simp [U, fourCornerU, residualDegree]
-        omega
-      · simp [U, fourCornerU, residualDegree, hzC]
-        have := hfc.top_block z hzC
-        omega
-    omega
-  constructor
-  · intro j hj
-    exact slack_eq_of_sorted_block D U Pbig (d v + 1) j
-      hcardbig hcommonbig hsumbig hDhighbig hUhighbig hj
-  · intro hba
-    let Hsmall : Finset V := insert a (insert c C₀)
-    let Psmall : W → Prop := fun z => z.val ∈ Hsmall
-    have hvHsmall : v ∉ Hsmall := by
-      simp [Hsmall, hfc.ne_pivot.1.symm, hfc.ne_pivot.2.1.symm,
-        hfc.pivot_not_mem]
-    have hcardHsmall : Hsmall.card = d v := by
-      have hcC : c ∉ C₀ := hfc.not_mem.1
-      have haC : a ∉ insert c C₀ := by
-        simp [hfc.not_mem.2.1, hfc.distinct.1.symm]
-      simp [Hsmall, hcC, haC]
-      omega
-    have hPsmallc : Psmall cv := by simp [Psmall, Hsmall, cv]
-    have hPsmalla : Psmall av := by simp [Psmall, Hsmall, av]
-    have hcardsmall : (Finset.univ.val.filter Psmall).card = d v := by
-      rw [block_card Hsmall hvHsmall, hcardHsmall]
-    have hcommonsmall := block_common Psmall hPsmallc hPsmalla
-    have hsumsmall := block_sum Psmall hPsmallc hPsmalla
-    have hDhighsmall : ∀ z, Psmall z → ∀ y, ¬Psmall y → D z ≥ D y := by
-      rintro ⟨z, hzv⟩ hz ⟨y, hyv⟩ hy
-      have hDylow : D ⟨y, hyv⟩ ≤ d b := by
-        by_cases hyb : y = b
-        · subst y
-          simp [D, fourCornerD, residualDegree, hfc.distinct.2.2.2.1.symm,
-            hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
-        · by_cases hyx : y = x
-          · subst y
-            simp [D, fourCornerD, residualDegree]
-            omega
-          · have hyC : y ∉ C₀ := by
-              intro h
-              apply hy
-              simp [Psmall, Hsmall, h]
-            have hyc : y ≠ c := by
-              intro h
-              apply hy
-              simp [Psmall, Hsmall, h]
-            have hya : y ≠ a := by
-              intro h
-              apply hy
-              simp [Psmall, Hsmall, h]
-            exact (Nat.sub_le _ _).trans
-              ((hfc.tail y hyv hyC hyc hya hyb hyx).trans hfc.ordered.1)
-      have hDz : d b ≤ D ⟨z, hzv⟩ := by
-        simp only [Psmall, Hsmall, Finset.mem_insert] at hz
-        rcases hz with rfl | rfl | hzC
-        · simp [D, fourCornerD, residualDegree]
-          omega
-        · simp [D, fourCornerD, residualDegree, hfc.distinct.1,
-            hfc.distinct.2.2.1, hfc.not_mem.1]
-          omega
-        · simp [D, fourCornerD, residualDegree, hzC]
-          have := hfc.top_block z hzC
-          omega
-      omega
-    have hUhighsmall : ∀ z, Psmall z → ∀ y, ¬Psmall y → U z ≥ U y := by
-      rintro ⟨z, hzv⟩ hz ⟨y, hyv⟩ hy
-      have hUylow : U ⟨y, hyv⟩ ≤ d b := by
-        by_cases hyb : y = b
-        · subst y
-          simp [U, fourCornerU, residualDegree, hfc.distinct.2.1.symm,
-            hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
-        · by_cases hyx : y = x
-          · subst y
-            simp [U, fourCornerU, residualDegree]
-            omega
-          · have hyC : y ∉ C₀ := by
-              intro h
-              apply hy
-              simp [Psmall, Hsmall, h]
-            have hyc : y ≠ c := by
-              intro h
-              apply hy
-              simp [Psmall, Hsmall, h]
-            have hya : y ≠ a := by
-              intro h
-              apply hy
-              simp [Psmall, Hsmall, h]
-            exact (Nat.sub_le _ _).trans
-              ((hfc.tail y hyv hyC hyc hya hyb hyx).trans hfc.ordered.1)
-      have hUz : d b ≤ U ⟨z, hzv⟩ := by
-        simp only [Psmall, Hsmall, Finset.mem_insert] at hz
-        rcases hz with rfl | rfl | hzC
-        · simp [U, fourCornerU, residualDegree, hfc.distinct.1.symm,
-            hfc.distinct.2.2.2.2.1, hfc.not_mem.2.1]
-          omega
-        · simp [U, fourCornerU, residualDegree]
-          omega
-        · simp [U, fourCornerU, residualDegree, hzC]
-          have := hfc.top_block z hzC
-          omega
-      omega
-    exact slack_eq_of_sorted_block D U Psmall (d v) (d v)
-      hcardsmall hcommonsmall hsumsmall hDhighsmall hUhighsmall le_rfl
 
 /-! ## 8.2.1 The Erdős–Gallai equality input, in SET form
 
@@ -2576,114 +1759,8 @@ theorem exists_topBlock {W : Type*} [Fintype W] [DecidableEq W] (w : W → ℕ) 
   · rw [hdrop]
     exact (Multiset.sort_eq B (· ≥ ·)).symm
 
-/-- **`erdosGallaiSlack` is the set slack at any top block.** The two forms of the slack agree, which
-is what lets a hypothesis stated about the sorted sequence be used as a hypothesis about a concrete
-vertex set — the step Lemma 8.3d needs in order to talk about a realization at all. -/
-theorem erdosGallaiSlack_eq_of_topBlock {W : Type*} [Fintype W] [DecidableEq W] (w : W → ℕ) {t : ℕ}
-    {T : Finset W} (hcard : T.card = t)
-    (hT : (T.val.map w) = ((Finset.univ.val.map w).sort (· ≥ ·)).take t)
-    (hTc : (Tᶜ.val.map w) = ((Finset.univ.val.map w).sort (· ≥ ·)).drop t) :
-    erdosGallaiSlack w t
-      = ((t : ℤ) * ((t : ℤ) - 1)) + (∑ z ∈ Tᶜ, (min (w z) t : ℤ)) - (∑ z ∈ T, (w z : ℤ)) := by
-  have coe_sum (l : List ℕ) : (show List ℤ from l).sum = (l.sum : ℤ) := by
-    induction l with
-    | nil => rfl
-    | cons z l ih =>
-        change (z : ℤ) + (show List ℤ from l).sum = ((z + l.sum : ℕ) : ℤ)
-        rw [ih, Nat.cast_add]
-  have min_sum (l : List ℕ) :
-      (l.map (fun z => (min z t : ℤ))).sum = ((l.map (fun z => min z t)).sum : ℤ) := by
-    induction l with
-    | nil => rfl
-    | cons z l ih =>
-        change (min z t : ℤ) + (l.map (fun z => (min z t : ℤ))).sum =
-          (((min z t) + (l.map (fun z => min z t)).sum : ℕ) : ℤ)
-        rw [ih, Nat.cast_add]
-        norm_cast
-  have htail :
-      ((((Finset.univ.val.map w).sort (· ≥ ·)).drop t).map
-          (fun z => (min z t : ℤ))).sum =
-        ∑ z ∈ Tᶜ, (min (w z) t : ℤ) := by
-    rw [min_sum]
-    norm_cast
-    change ((((Finset.univ.val.map w).sort (· ≥ ·)).drop t).map
-        (fun z => min z t)).sum = (Tᶜ.val.map (fun z => min (w z) t)).sum
-    rw [← Multiset.sum_coe, ← Multiset.map_coe, ← hTc]
-    simp [Multiset.map_map, Function.comp_def]
-  have htop :
-      ((((Finset.univ.val.map w).sort (· ≥ ·)).take t).map
-          (fun z => (z : ℤ))).sum =
-        ∑ z ∈ T, (w z : ℤ) := by
-    simp only [List.map_id_fun', id_eq]
-    rw [coe_sum]
-    norm_cast
-    change (((Finset.univ.val.map w).sort (· ≥ ·)).take t).sum = (T.val.map w).sum
-    rw [← Multiset.sum_coe, ← hT]
-  unfold erdosGallaiSlack
-  rw [htail, htop]
 
-/-- The sorted/set slack identity for any chosen top `t`-set. This packages the multiset sorting
-bookkeeping in `erdosGallaiSlack_eq_of_topBlock`, so tied top blocks can be used by label. -/
-theorem erdosGallaiSlack_eq_of_topFinset {W : Type*} [Fintype W] [DecidableEq W]
-    (w : W → ℕ) {t : ℕ} {T : Finset W} (hcard : T.card = t)
-    (htop : ∀ z ∈ T, ∀ y ∈ Tᶜ, w z ≥ w y) :
-    erdosGallaiSlack w t =
-      ((t : ℤ) * ((t : ℤ) - 1)) + (∑ z ∈ Tᶜ, (min (w z) t : ℤ))
-        - (∑ z ∈ T, (w z : ℤ)) := by
-  let A : Multiset ℕ := T.val.map w
-  let B : Multiset ℕ := Tᶜ.val.map w
-  have hpartition : T.val + Tᶜ.val = (Finset.univ : Finset W).val := by
-    ext x
-    rw [Multiset.count_add]
-    by_cases hx : x ∈ T
-    · rw [Multiset.count_eq_one_of_mem T.nodup hx,
-        Multiset.count_eq_zero_of_notMem (by simpa using hx),
-        Multiset.count_eq_one_of_mem Finset.univ.nodup (Finset.mem_univ x)]
-    · rw [Multiset.count_eq_zero_of_notMem hx,
-        Multiset.count_eq_one_of_mem Tᶜ.nodup (by simpa using hx),
-        Multiset.count_eq_one_of_mem Finset.univ.nodup (Finset.mem_univ x)]
-  have hsort : ((Finset.univ.val.map w).sort (· ≥ ·)) =
-      A.sort (· ≥ ·) ++ B.sort (· ≥ ·) := by
-    rw [← hpartition, Multiset.map_add]
-    change ((A + B).sort (· ≥ ·)) = _
-    apply sort_add_of_high A B
-    intro z hz y hy
-    obtain ⟨z', hz', rfl⟩ := Multiset.mem_map.mp hz
-    obtain ⟨y', hy', rfl⟩ := Multiset.mem_map.mp hy
-    exact htop z' (by simpa using hz') y' (by simpa using hy')
-  have hAlength : (A.sort (· ≥ ·)).length = t := by simp [A, hcard]
-  have htake : ((Finset.univ.val.map w).sort (· ≥ ·)).take t = A.sort (· ≥ ·) := by
-    rw [hsort, ← hAlength, List.take_left]
-  have hdrop : ((Finset.univ.val.map w).sort (· ≥ ·)).drop t = B.sort (· ≥ ·) := by
-    rw [hsort, ← hAlength, List.drop_left]
-  apply erdosGallaiSlack_eq_of_topBlock w hcard
-  · rw [htake]
-    exact (Multiset.sort_eq A (· ≥ ·)).symm
-  · rw [hdrop]
-    exact (Multiset.sort_eq B (· ≥ ·)).symm
 
-/-- **The graph/sequence tightness bridge.** For a realization graph and any chosen top `t`-set,
-set-form Erdős–Gallai tightness is equivalent to zero sorted slack. -/
-theorem egTight_iff_erdosGallaiSlack_eq_zero_of_topFinset
-    {W : Type*} [Fintype W] [DecidableEq W]
-    (G : SimpleGraph W) [DecidableRel G.Adj] {t : ℕ} {T : Finset W} (htpos : 0 < t)
-    (hcard : T.card = t) (htop : ∀ z ∈ T, ∀ y ∈ Tᶜ, G.degree z ≥ G.degree y) :
-    TightUnion.EGTight G T ↔ erdosGallaiSlack (fun z ↦ G.degree z) t = 0 := by
-  rw [erdosGallaiSlack_eq_of_topFinset (fun z ↦ G.degree z) hcard htop]
-  unfold TightUnion.EGTight
-  constructor
-  · intro heq
-    have hcast := congrArg (fun n : ℕ ↦ (n : ℤ)) heq
-    push_cast [Nat.cast_sub (by omega : 1 ≤ T.card)] at hcast
-    rw [hcard] at hcast
-    omega
-  · intro hzero
-    have hcast : ((∑ z ∈ T, G.degree z : ℕ) : ℤ) =
-        ((T.card * (T.card - 1) + ∑ z ∈ Tᶜ, min (G.degree z) T.card : ℕ) : ℤ) := by
-      push_cast [Nat.cast_sub (by omega : 1 ≤ T.card)]
-      rw [hcard]
-      omega
-    exact_mod_cast hcast
 
 /-! ## 8.1′ The forced pair, without an order
 
@@ -2721,51 +1798,6 @@ this lane has shipped twice. Neither statement needs Theorem 6.1's hypotheses �
 off-main-line pivots too — so the encoding does not quietly inherit one.
 -/
 
-/-- **The ⟹ half of Erdős–Gallai**, in the sorted form the slack calculus uses: a graphical degree
-function has non-negative slack at every rank up to the ground size.
-
-**Hoisted to top level 2026-08-24**, and the reason is worth recording. It existed only as an
-anonymous local `have` inside `lemma_8_3d_lower_witness_propagation`, and again inside
-`lemma_8_3e_one_sided_bound`, the two copies byte-identical but for a single underscore. Manuscript
-§8.2 states outright that this half *"is proved below by a double count"* — but `#print axioms` cannot
-see a local `have`, so `check_axiom_baseline.py` could not certify the claim, an auditor grepping the
-tree found only the *set* form `sum_degree_le_of_finset`, and the two copies could drift apart. Found
-by the adversary pass in `results/2026-08-24d_adversary_pass_deepest_proofs.md`.
-
-The `j = 0` case is split off because the slack there is a sum of `min z 0` over an empty take, which
-the top-block argument does not reach. -/
-theorem erdosGallaiSlack_nonneg_of_graphical {W : Type*} [Fintype W] [DecidableEq W]
-    (f : W → ℕ) (hf : Graphical f) (j : ℕ) (hj : j ≤ Fintype.card W) :
-    0 ≤ erdosGallaiSlack f j := by
-  by_cases hjzero : j = 0
-  · subst j
-    have min_zero_sum (l : List ℕ) :
-        ((show List ℤ from l).map (fun z ↦ min z 0)).sum = 0 := by
-      induction l with
-      | nil => rfl
-      | cons z l ih =>
-        change min (z : ℤ) 0 + ((show List ℤ from l).map (fun y ↦ min y 0)).sum = 0
-        rw [ih]
-        simp
-    unfold erdosGallaiSlack
-    simp only [List.drop_zero, List.take_zero, List.map_nil, List.sum_nil]
-    have hzero := min_zero_sum ((Finset.univ.val.map f).sort (· ≥ ·))
-    simpa using hzero.ge
-  · let G : Realization f := realizationOfGraphical hf
-    obtain ⟨T, hTcard, hTtop, hT, hTc⟩ := exists_topBlock f hj
-    have hle := sum_degree_le_of_finset G.graph T
-    have hle' : ∑ z ∈ T, f z ≤
-        T.card * (T.card - 1) + ∑ z ∈ Tᶜ, min (f z) T.card := by
-      simpa only [G.degree_eq] using hle
-    have hslack := erdosGallaiSlack_eq_of_topBlock f hTcard hT hTc
-    rw [hslack]
-    have hcardpos : 0 < T.card := by omega
-    have hleZ : ((∑ z ∈ T, f z : ℕ) : ℤ) ≤
-        ((T.card * (T.card - 1) + ∑ z ∈ Tᶜ, min (f z) T.card : ℕ) : ℤ) := by
-      exact_mod_cast hle'
-    push_cast [Nat.cast_sub (by omega : 1 ≤ T.card)] at hleZ
-    rw [hTcard] at hleZ
-    omega
 
 /-- **A Y-family pivot**: the quotient family at `v` is a clique-sum, i.e. its graph is. The manuscript's `H(d)` is the
 set of these. Note this asks only that the quotient graph *is* a clique-sum, not that any prescribed pair
@@ -2782,7 +1814,7 @@ are realizable too and `{b,x}` is not, but those three are consequences rather t
 described the five-condition conclusion for some hours after the structure stopped asserting it.
 
 **Why this had to be stated separately, and why its absence was a gap rather than an omission.**
-Everything §8.2 proves — Lemmas 8.3a through 8.3f and Theorem 8.3 — is stated about a `FourCorner`
+Everything §8.2 proves — Lemmas 8.3a through 8.3c and Theorem 8.3 — is stated about a `FourCorner`
 configuration. Everything §8.1′ and §8.4 consume is stated about a `YFamilyPivot`. **Nothing connected
 them**, so Theorem 8.3 could not be applied to the object the rest of the paper talks about. The
 manuscript's link is a single sentence: *"Because both yFamily arms are nonempty and contiguous (Theorem
@@ -2794,7 +1826,7 @@ That sentence is the content here. It runs through §7's yFamily classification 
 standing assumptions the manuscript records, `k ≥ 2` and `k + 2 ≤ n − 1`, come from a yFamily having at
 least four members.
 
-**Verified before being stated** (`compute/fourcorner_of_yfamilypivot_check_2026_08_18.py`): all **153**
+**Verified before being stated** (`compute/fourcorner_of_hookpivot_check_2026_08_18.py`): all **153**
 yFamily pivots through ground order 8 yield the four-corner hypothesis at exactly these positions — 918
 corner tests, 0 failures — together with the `ordered`, `top_block` and `tail` fields. -/
 theorem fourCorner_of_yFamilyPivot {d : V → ℕ} {v : V} (h : YFamilyPivot d v) :
@@ -3102,1160 +2134,161 @@ theorem fourCorner_of_yFamilyPivot {d : V → ℕ} {v : V} (h : YFamilyPivot d v
       corner_ab := mem_realizableNeighborhoods.mp habF
       not_corner_ax := fun hax => hnotax (mem_realizableNeighborhoods.mpr hax) }
 
-/-- **Lemma 8.3d (lower-witness propagation).** Manuscript §8.2: if `F_D(t) < 0` for some `t ≤ k−2`,
-then `F_D(k−1) < 0`. The proof takes the union of all tied top-`t` sets in a realization of `U`, uses
-`TightUnion.egTight_biUnion` to jump directly to rank `k−1`, and crosses between the set and sorted
-forms with `egTight_iff_erdosGallaiSlack_eq_zero_of_topFinset`. -/
-theorem lemma_8_3d_lower_witness_propagation {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
-    (hfc : FourCorner d v C₀ c a b x) {t : ℕ} (ht : t + 2 ≤ d v)
-    (hneg : erdosGallaiSlack (fourCornerD d v C₀ a x) t < 0) :
-    erdosGallaiSlack (fourCornerD d v C₀ a x) (d v - 1) < 0 := by
+
+/-- The blocked neighborhoods in the walk proof: remove any member of the top block
+and insert `a`, while retaining `x`. -/
+theorem FourCorner.blocked_top {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x y : V}
+    (hfc : FourCorner d v C₀ c a b x) (hy : y ∈ insert c C₀) :
+    ¬ HasRealizationWithNeighborSet d v ((insert a (insert c (insert x C₀))).erase y) := by
+  classical
+  intro h
+  rcases Finset.mem_insert.mp hy with rfl | hyC
+  · apply hfc.not_corner_ax
+    simpa [Finset.erase_insert_of_ne, Finset.erase_insert, hfc.distinct.1,
+      hfc.distinct.1.symm, hfc.distinct.2.2.1, hfc.not_mem.1] using h
+  · have hyc : y ≠ c := ne_of_mem_of_not_mem hyC hfc.not_mem.1
+    have hya : y ≠ a := ne_of_mem_of_not_mem hyC hfc.not_mem.2.1
+    have hyx : y ≠ x := ne_of_mem_of_not_mem hyC hfc.not_mem.2.2.2
+    have hyv : y ≠ v := ne_of_mem_of_not_mem hyC hfc.pivot_not_mem
+    have hex := neighborhood_exchange h (by simp [hyc.symm]) (by simp) hyv
+      (hfc.top_block y hyC)
+    apply hfc.not_corner_ax
+    have heq : insert y (((insert a (insert c (insert x C₀))).erase y).erase c) =
+        insert a (insert x C₀) := by
+      ext w
+      by_cases hwy : w = y
+      · subst w; simp [hyC]
+      · by_cases hwc : w = c
+        · subst w; simp [hyc.symm, hfc.distinct.1, hfc.distinct.2.2.1, hfc.not_mem.1]
+        · simp [hwy, hwc]
+    rwa [heq] at hex
+
+/-- Step 1 of the printed walk proof, using exchange on the deleted-vertex residual. -/
+theorem FourCorner.confined_realization {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
+    (hfc : FourCorner d v C₀ c a b x) (hsmall : d b < d v) :
+    ∃ E : Realization d, E.neighborFinset v = insert c (insert x C₀) ∧
+      E.neighborFinset b ⊆ insert c C₀ := by
   classical
   let W := {u : V // u ≠ v}
-  let D : W → ℕ := fourCornerD d v C₀ a x
-  let U : W → ℕ := fourCornerU d v C₀ c x
-  let R : W → ℕ := fourCornerV d v C₀ a b
-  let cv : W := ⟨c, hfc.ne_pivot.1⟩
-  let av : W := ⟨a, hfc.ne_pivot.2.1⟩
-  let bv : W := ⟨b, hfc.ne_pivot.2.2.1⟩
-  let xv : W := ⟨x, hfc.ne_pivot.2.2.2⟩
-  change erdosGallaiSlack D t < 0 at hneg
-  have hgaps := lemma_8_3a_strict_outer_gaps hfc
-  have hp_lt_r : d a < d c := hgaps.1
-  have hs_lt_q : d x < d b := hgaps.2
-  have hq_le_p : d b ≤ d a := hfc.ordered.2.1
-  have hbpos : 0 < d b := by omega
-  have hk : C₀.card + 2 = d v := hfc.card
-  have ht_le : t ≤ d v - 2 := by omega
-  have ht_lt_km1 : t < d v - 1 := by omega
-  have hUgraphical : Graphical U := by
-    change Graphical (residualDegree d v (insert c (insert x C₀)))
-    exact observation0_delete_direction hfc.corner_cx
-  have hRgraphical : Graphical R := by
-    change Graphical (residualDegree d v (insert a (insert b C₀)))
-    exact observation0_delete_direction hfc.corner_ab
-  obtain ⟨G₀, hG₀⟩ := hfc.corner_cx
-  have hxpos : 0 < d x := by
-    have hxN : x ∈ G₀.neighborFinset v := by simpa [hG₀]
-    have hvN : v ∈ G₀.graph.neighborFinset x := by
-      simpa [SimpleGraph.mem_neighborFinset] using
-        ((G₀.mem_neighborFinset v x).mp hxN).symm
-    rw [← G₀.degree_eq_apply x]
-    change 0 < G₀.graph.degree x
-    rw [← G₀.graph.card_neighborFinset_eq_degree]
-    exact Finset.card_pos.mpr ⟨v, hvN⟩
-  have hk_lt_cardV : d v < Fintype.card V := by
-    rw [← G₀.degree_eq_apply v]
-    exact G₀.graph.degree_lt_card_verts v
-  have hWcard : Fintype.card W = Fintype.card V - 1 := by
-    simp [W]
-  have ht_cardW : t ≤ Fintype.card W := by
-    rw [hWcard]
+  let S := insert c (insert x C₀)
+  let U := insert c C₀
+  let T : Finset W := Finset.univ.filter (fun u => u.val ∈ U)
+  let bb : W := ⟨b, hfc.ne_pivot.2.2.1⟩
+  let ρ : W → ℕ := residualDegree d v S
+  have hvS : v ∉ S := by
+    simp [S, hfc.ne_pivot.1.symm, hfc.ne_pivot.2.2.2.symm, hfc.pivot_not_mem]
+  have hvU : v ∉ U := by simp [U, hfc.ne_pivot.1.symm, hfc.pivot_not_mem]
+  have hbS : b ∉ S := by
+    simp [S, hfc.distinct.2.1.symm, hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
+  have hbU : b ∉ U := by simp [U, hfc.distinct.2.1.symm, hfc.not_mem.2.2.1]
+  have hTcard : T.card = U.card := by
+    apply Finset.card_bij (fun u _ => u.val)
+    · intro u hu; exact (Finset.mem_filter.mp hu).2
+    · intro u _ w _ h; exact Subtype.ext h
+    · intro w hw
+      refine ⟨⟨w, ne_of_mem_of_not_mem hw hvU⟩, ?_, rfl⟩
+      simp [T, hw]
+  have hsize : ρ bb ≤ T.card := by
+    rw [hTcard]
+    have hcard : U.card + 1 = d v := by simpa [U, hfc.not_mem.1] using hfc.card
+    have hρ : ρ bb = d b := by simp [ρ, residualDegree, bb, hbS]
     omega
-  have hU_nonneg : 0 ≤ erdosGallaiSlack U t :=
-    erdosGallaiSlack_nonneg_of_graphical U hUgraphical t ht_cardW
-  have hR_nonneg : 0 ≤ erdosGallaiSlack R t :=
-    erdosGallaiSlack_nonneg_of_graphical R hRgraphical t ht_cardW
-  have hDc : D cv = d c := by
-    simp [D, cv, fourCornerD, residualDegree, hfc.distinct.1,
-      hfc.distinct.2.2.1, hfc.not_mem.1]
-  have hUc : U cv = d c - 1 := by
-    simp [U, cv, fourCornerU, residualDegree]
-  have hRc : R cv = d c := by
-    simp [R, cv, fourCornerV, residualDegree, hfc.distinct.1,
-      hfc.distinct.2.1, hfc.not_mem.1]
-  have hDa : D av = d a - 1 := by
-    simp [D, av, fourCornerD, residualDegree]
-  have hUa : U av = d a := by
-    simp [U, av, fourCornerU, residualDegree, hfc.distinct.1.symm,
-      hfc.distinct.2.2.2.2.1, hfc.not_mem.2.1]
-  have hRa : R av = d a - 1 := by
-    simp [R, av, fourCornerV, residualDegree]
-  have hDb : D bv = d b := by
-    simp [D, bv, fourCornerD, residualDegree, hfc.distinct.2.2.2.1.symm,
-      hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
-  have hUb : U bv = d b := by
-    simp [U, bv, fourCornerU, residualDegree, hfc.distinct.2.1.symm,
-      hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
-  have hRb : R bv = d b - 1 := by
-    simp [R, bv, fourCornerV, residualDegree]
-  have hDx : D xv = d x - 1 := by
-    simp [D, xv, fourCornerD, residualDegree]
-  have hUx : U xv = d x - 1 := by
-    simp [U, xv, fourCornerU, residualDegree]
-  have hRx : R xv = d x := by
-    simp [R, xv, fourCornerV, residualDegree, hfc.distinct.2.2.2.2.1.symm,
-      hfc.distinct.2.2.2.2.2.symm, hfc.not_mem.2.2.2]
-  have block_card (K : Finset V) (hvK : v ∉ K) :
-      (Finset.univ.val.filter (fun z : W ↦ z.val ∈ K)).card = K.card := by
-    change (Finset.univ.filter (fun z : W ↦ z.val ∈ K)).card = K.card
-    apply Finset.card_bij (fun z _ ↦ z.val)
-    · intro z hz
-      exact (Finset.mem_filter.mp hz).2
-    · intro z₁ _ z₂ _ heq
-      exact Subtype.ext heq
-    · intro z hz
-      have hzv : z ≠ v := by
-        intro heq
-        subst z
-        exact hvK hz
-      refine ⟨⟨z, hzv⟩, ?_, rfl⟩
-      simp [hz]
-  have take_eq_of_common_high (f g : W → ℕ) (P : W → Prop) [DecidablePred P]
-      (m j : ℕ) (hcard : (Finset.univ.val.filter P).card = m) (hjm : j ≤ m)
-      (hcommon : ∀ z, P z → f z = g z)
-      (hfhigh : ∀ z, P z → ∀ y, ¬ P y → f z ≥ f y)
-      (hghigh : ∀ z, P z → ∀ y, ¬ P y → g z ≥ g y) :
-      ((Finset.univ.val.map f).sort (· ≥ ·)).take j =
-        ((Finset.univ.val.map g).sort (· ≥ ·)).take j := by
-    let I : Multiset W := Finset.univ.val
-    let If : Multiset W := I.filter P
-    let Io : Multiset W := I.filter (fun z ↦ ¬ P z)
-    let Af : Multiset ℕ := If.map f
-    let Ag : Multiset ℕ := If.map g
-    let Bf : Multiset ℕ := Io.map f
-    let Bg : Multiset ℕ := Io.map g
-    have hI : If + Io = I := Multiset.filter_add_not P I
-    have hA : Af = Ag := by
-      apply Multiset.map_congr rfl
-      intro z hz
-      exact hcommon z (Multiset.mem_filter.mp hz).2
-    have hsortf : (Finset.univ.val.map f).sort (· ≥ ·) =
-        Af.sort (· ≥ ·) ++ Bf.sort (· ≥ ·) := by
-      change (I.map f).sort (· ≥ ·) = _
-      rw [← hI, Multiset.map_add]
-      apply sort_add_of_high Af Bf
-      intro z hz y hy
-      obtain ⟨z', hz', rfl⟩ := Multiset.mem_map.mp hz
-      obtain ⟨y', hy', rfl⟩ := Multiset.mem_map.mp hy
-      exact hfhigh z' (Multiset.mem_filter.mp hz').2 y' (Multiset.mem_filter.mp hy').2
-    have hsortg : (Finset.univ.val.map g).sort (· ≥ ·) =
-        Ag.sort (· ≥ ·) ++ Bg.sort (· ≥ ·) := by
-      change (I.map g).sort (· ≥ ·) = _
-      rw [← hI, Multiset.map_add]
-      apply sort_add_of_high Ag Bg
-      intro z hz y hy
-      obtain ⟨z', hz', rfl⟩ := Multiset.mem_map.mp hz
-      obtain ⟨y', hy', rfl⟩ := Multiset.mem_map.mp hy
-      exact hghigh z' (Multiset.mem_filter.mp hz').2 y' (Multiset.mem_filter.mp hy').2
-    have hlenf : j ≤ (Af.sort (· ≥ ·)).length := by
-      simp [Af, If, I, hcard, hjm]
-    have hleng : j ≤ (Ag.sort (· ≥ ·)).length := by
-      simp [Ag, If, I, hcard, hjm]
-    rw [hsortf, hsortg, List.take_append_of_le_length hlenf,
-      List.take_append_of_le_length hleng, hA]
-  have coe_sum (l : List ℕ) : (show List ℤ from l).sum = (l.sum : ℤ) := by
-    induction l with
-    | nil => rfl
-    | cons z l ih =>
-      change (z : ℤ) + (show List ℤ from l).sum = ((z + l.sum : ℕ) : ℤ)
-      rw [ih, Nat.cast_add]
-  have min_sum (l : List ℕ) (j : ℕ) :
-      (l.map (fun z ↦ (min z j : ℤ))).sum = ((l.map (fun z ↦ min z j)).sum : ℤ) := by
-    induction l with
-    | nil => rfl
-    | cons z l ih =>
-      change (min z j : ℤ) + (l.map (fun y ↦ (min y j : ℤ))).sum =
-        (((min z j) + (l.map (fun y ↦ min y j)).sum : ℕ) : ℤ)
-      rw [ih, Nat.cast_add]
-      norm_cast
-  have total_min_eq (f : W → ℕ) (j : ℕ) :
-      ((((Finset.univ.val.map f).sort (· ≥ ·)).map
-          (fun z ↦ (min z j : ℤ))).sum) =
-        ∑ z, (min (f z) j : ℤ) := by
-    rw [min_sum]
-    norm_cast
-    change ((((Finset.univ.val.map f).sort (· ≥ ·)).map
-      (fun z ↦ min z j)).sum) = (Finset.univ.val.map (fun z ↦ min (f z) j)).sum
-    rw [← Multiset.sum_coe, ← Multiset.map_coe, Multiset.sort_eq]
-    simp [Multiset.map_map]
-  have slack_total_form (f : W → ℕ) (j : ℕ) :
-      erdosGallaiSlack f j =
-        ((j : ℤ) * ((j : ℤ) - 1))
-          + ∑ z, (min (f z) j : ℤ)
-          - ((((Finset.univ.val.map f).sort (· ≥ ·)).take j).map
-              (fun z ↦ (min z j : ℤ))).sum
-          - ((((Finset.univ.val.map f).sort (· ≥ ·)).take j).map
-              (fun z ↦ (z : ℤ))).sum := by
-    let L := (Finset.univ.val.map f).sort (· ≥ ·)
-    have hsplit :
-        (L.map (fun z ↦ (min z j : ℤ))).sum =
-          ((L.take j).map (fun z ↦ (min z j : ℤ))).sum +
-            ((L.drop j).map (fun z ↦ (min z j : ℤ))).sum := by
-      rw [min_sum, min_sum, min_sum]
-      norm_cast
-      rw [← List.sum_append, ← List.map_append, List.take_append_drop]
-    unfold erdosGallaiSlack
-    rw [← total_min_eq f j]
-    change _ + ((L.drop j).map (fun z ↦ (min z j : ℤ))).sum -
-      ((L.take j).map (fun z ↦ (z : ℤ))).sum = _
-    rw [hsplit]
-    ring
-  have slack_eq_of_take_eq (f g : W → ℕ) (j : ℕ) (δ : ℤ)
-      (htake : ((Finset.univ.val.map f).sort (· ≥ ·)).take j =
-        ((Finset.univ.val.map g).sort (· ≥ ·)).take j)
-      (htotal : (∑ z, (min (f z) j : ℤ)) = ∑ z, (min (g z) j : ℤ) + δ) :
-      erdosGallaiSlack f j = erdosGallaiSlack g j + δ := by
-    rw [slack_total_form f j, slack_total_form g j, htake, htotal]
+  have htop : ∀ i ∈ T, ∀ j : W, j ∉ T → j ≠ bb → ρ j ≤ ρ i := by
+    intro i hi j hj _
+    have hiU : i.val ∈ U := (Finset.mem_filter.mp hi).2
+    have hjU : j.val ∉ U := by simpa [T] using hj
+    have hiS : i.val ∈ S := by
+      rcases Finset.mem_insert.mp hiU with h | h
+      · simp [S, h]
+      · simp [S, h]
+    have hid : d c ≤ d i.val := by
+      rcases Finset.mem_insert.mp hiU with h | h
+      · rw [h]
+      · exact hfc.top_block i.val h
+    have hjd : d j.val ≤ d a := by
+      by_cases hja : j.val = a
+      · simp [hja]
+      by_cases hjb : j.val = b
+      · simpa [hjb] using hfc.ordered.2.1
+      by_cases hjx : j.val = x
+      · simpa [hjx] using hfc.ordered.1.trans hfc.ordered.2.1
+      have hjC : j.val ∉ C₀ := fun h => hjU (Finset.mem_insert_of_mem h)
+      have hjc : j.val ≠ c := fun h => hjU (by simp [U, h])
+      exact (hfc.tail j.val j.property hjC hjc hja hjb hjx).trans
+        (hfc.ordered.1.trans hfc.ordered.2.1)
+    have hgap := (lemma_8_3a_strict_outer_gaps hfc).1
+    have hjρ : ρ j ≤ d j.val := Nat.sub_le _ _
+    have hiρ : ρ i = d i.val - 1 := by simp [ρ, residualDegree, hiS]
     omega
-  have take_sum_eq_of_threshold (f : W → ℕ) (h g j : ℕ)
-      (hgtcard : (Finset.univ.val.filter (fun z ↦ h < f z)).card = g)
-      (hgj : g ≤ j)
-      (hgecard : j ≤ (Finset.univ.val.filter (fun z ↦ h ≤ f z)).card) :
-      (((Finset.univ.val.map f).sort (· ≥ ·)).take j).sum =
-        ((Finset.univ.val.filter (fun z ↦ h < f z)).map f).sum + (j - g) * h := by
-    let I : Multiset W := Finset.univ.val
-    let Ih : Multiset W := I.filter (fun z ↦ h < f z)
-    let Ir : Multiset W := I.filter (fun z ↦ ¬ h < f z)
-    let Ie : Multiset W := Ir.filter (fun z ↦ f z = h)
-    let Il : Multiset W := Ir.filter (fun z ↦ f z ≠ h)
-    let A : Multiset ℕ := Ih.map f
-    let E : Multiset ℕ := Ie.map f
-    let L : Multiset ℕ := Il.map f
-    have hI : Ih + Ir = I := Multiset.filter_add_not (fun z ↦ h < f z) I
-    have hIr : Ie + Il = Ir := Multiset.filter_add_not (fun z ↦ f z = h) Ir
-    have hsortA : (I.map f).sort (· ≥ ·) =
-        A.sort (· ≥ ·) ++ (Ir.map f).sort (· ≥ ·) := by
-      rw [← hI, Multiset.map_add]
-      apply sort_add_of_high A (Ir.map f)
-      intro z hz y hy
-      obtain ⟨z', hz', rfl⟩ := Multiset.mem_map.mp hz
-      obtain ⟨y', hy', rfl⟩ := Multiset.mem_map.mp hy
-      have hzgt := (Multiset.mem_filter.mp hz').2
-      have hyle := Nat.le_of_not_gt (Multiset.mem_filter.mp hy').2
-      omega
-    have hsortE : (Ir.map f).sort (· ≥ ·) =
-        E.sort (· ≥ ·) ++ L.sort (· ≥ ·) := by
-      rw [← hIr, Multiset.map_add]
-      apply sort_add_of_high E L
-      intro z hz y hy
-      obtain ⟨z', hz', rfl⟩ := Multiset.mem_map.mp hz
-      obtain ⟨y', hy', rfl⟩ := Multiset.mem_map.mp hy
-      have hzeq := (Multiset.mem_filter.mp hz').2
-      have hyIr := (Multiset.mem_filter.mp (Multiset.mem_filter.mp hy').1).2
-      have hyne := (Multiset.mem_filter.mp hy').2
-      omega
-    have hAlen : (A.sort (· ≥ ·)).length = g := by
-      simp [A, Ih, I, hgtcard]
-    have hGEcard :
-        (Finset.univ.val.filter (fun z ↦ h ≤ f z)).card = Ih.card + Ie.card := by
-      let GE : Multiset W := I.filter (fun z ↦ h ≤ f z)
-      have hGE : GE = Ih + Ie := by
-        ext z
-        by_cases hzgt : h < f z
-        · have hzge : h ≤ f z := hzgt.le
-          simp [GE, Ih, Ie, Ir, hzgt, hzge]
-        · have hzle : f z ≤ h := Nat.le_of_not_gt hzgt
-          by_cases hzeq : f z = h
-          · simp [GE, Ih, Ie, Ir, hzgt, hzeq]
-          · have hzlt : f z < h := lt_of_le_of_ne hzle hzeq
-            simp [GE, Ih, Ie, Ir, hzgt, hzeq, Nat.not_le_of_lt hzlt]
-      change GE.card = Ih.card + Ie.card
-      rw [hGE, Multiset.card_add]
-    have hIecard : j - g ≤ Ie.card := by
-      have hgcard : Ih.card = g := by simpa [Ih, I] using hgtcard
-      rw [hGEcard] at hgecard
-      omega
-    have hElen : j - g ≤ (E.sort (· ≥ ·)).length := by
-      simpa [E] using hIecard
-    have hEsort : E.sort (· ≥ ·) = List.replicate E.card h := by
-      apply List.eq_replicate_iff.mpr
-      constructor
-      · simp
-      · intro y hy
-        have hyE : y ∈ E := by simpa using hy
-        obtain ⟨z, hz, rfl⟩ := Multiset.mem_map.mp hyE
-        exact (Multiset.mem_filter.mp hz).2
-    have htake : ((I.map f).sort (· ≥ ·)).take j =
-        A.sort (· ≥ ·) ++ (E.sort (· ≥ ·)).take (j - g) := by
-      rw [hsortA, hsortE, List.take_append, hAlen,
-        List.take_of_length_le (by omega : (A.sort (· ≥ ·)).length ≤ j),
-        List.take_append_of_le_length hElen]
-    have hsubE : j - g ≤ E.card := by simpa [E] using hIecard
-    change (((I.map f).sort (· ≥ ·)).take j).sum = A.sum + (j - g) * h
-    rw [htake, List.sum_append, ← Multiset.sum_coe, Multiset.sort_eq, hEsort]
-    simp only [List.take_replicate, List.sum_replicate]
-    rw [min_eq_left hsubE]
-    simp [nsmul_eq_mul]
-  have top_min_sum_eq (f : W → ℕ) (j : ℕ)
-      (hge : j ≤ (Finset.univ.val.filter (fun z ↦ j ≤ f z)).card) :
-      (((((Finset.univ.val.map f).sort (· ≥ ·)).take j).map
-          (fun z ↦ (min z j : ℤ))).sum) = (j : ℤ) * (j : ℤ) := by
-    let cap : W → ℕ := fun z ↦ min (f z) j
-    have hgtzero : (Finset.univ.val.filter (fun z ↦ j < cap z)).card = 0 := by
-      apply Multiset.card_eq_zero.mpr
-      ext z
-      simp [cap]
-    have hgecap : j ≤ (Finset.univ.val.filter (fun z ↦ j ≤ cap z)).card := by
-      have heq : Finset.univ.val.filter (fun z ↦ j ≤ cap z) =
-          Finset.univ.val.filter (fun z ↦ j ≤ f z) := by
-        apply Multiset.filter_congr
-        intro z hz
-        simp [cap]
-      rw [heq]
-      exact hge
-    have hcapsum := take_sum_eq_of_threshold cap j 0 j hgtzero (Nat.zero_le _) hgecap
-    have hgtzero' : Finset.univ.val.filter (fun z ↦ j < cap z) = 0 :=
-      Multiset.card_eq_zero.mp hgtzero
-    simp [hgtzero'] at hcapsum
-    have hsortcap : ((Finset.univ.val.map f).sort (· ≥ ·)).map
-        (fun z ↦ min z j) = (Finset.univ.val.map cap).sort (· ≥ ·) := by
-      apply List.Perm.eq_of_pairwise' (r := (· ≥ ·))
-      · rw [List.pairwise_map]
-        exact (Multiset.pairwise_sort (Finset.univ.val.map f) (· ≥ ·)).imp
-          (fun hab ↦ by omega)
-      · exact Multiset.pairwise_sort _ _
-      · apply Multiset.coe_eq_coe.mp
-        change ((↑((Finset.univ.val.map f).sort (· ≥ ·)) : Multiset ℕ).map
-          (fun z ↦ min z j)) = ↑((Finset.univ.val.map cap).sort (· ≥ ·))
-        rw [Multiset.sort_eq, Multiset.sort_eq]
-        simp [cap, Multiset.map_map]
-    rw [min_sum]
-    norm_cast
-    change (((((Finset.univ.val.map f).sort (· ≥ ·)).take j).map
-      (fun z ↦ min z j)).sum) = j * j
-    rw [List.map_take, hsortcap]
-    simpa using hcapsum
-  let H : Finset V := insert c C₀
-  let P : W → Prop := fun z ↦ z.val ∈ H
-  have hvH : v ∉ H := by
-    simp [H, hfc.ne_pivot.1.symm, hfc.pivot_not_mem]
-  have hHcard : H.card = d v - 1 := by
-    have hcC : c ∉ C₀ := hfc.not_mem.1
-    simp [H, hcC]
-    omega
-  have hPcard : (Finset.univ.val.filter P).card = d v - 1 := by
-    rw [block_card H hvH, hHcard]
-  have hDRcommonP : ∀ z, P z → D z = R z := by
-    rintro ⟨z, hzv⟩ hz
-    simp only [P, H, Finset.mem_insert] at hz
-    rcases hz with rfl | hzC
-    · rw [hDc, hRc]
-    · simp [D, R, fourCornerD, fourCornerV, residualDegree, hzC]
-  have hdegree_out (y : W) (hy : ¬ P y) : d y.val < d c := by
-    have hyC : y.val ∉ C₀ := by
-      intro h
-      apply hy
-      simp [P, H, h]
-    have hyc : y.val ≠ c := by
-      intro h
-      apply hy
-      simp [P, H, h]
-    by_cases hya : y.val = a
-    · simpa [hya] using hp_lt_r
-    by_cases hyb : y.val = b
-    · simpa [hyb] using hq_le_p.trans_lt hp_lt_r
-    by_cases hyx : y.val = x
-    · have : d x < d c := by omega
-      simpa [hyx] using this
-    have htail := hfc.tail y.val y.property hyC hyc hya hyb hyx
-    omega
-  have hDhighP : ∀ z, P z → ∀ y, ¬ P y → D z ≥ D y := by
-    rintro ⟨z, hzv⟩ hz y hy
-    have hDy : D y ≤ d y.val := by simp [D, fourCornerD, residualDegree]
-    have hDy' : D y ≤ d c - 1 := by
-      have := hdegree_out y hy
-      omega
-    simp only [P, H, Finset.mem_insert] at hz
-    rcases hz with rfl | hzC
-    · rw [hDc]
-      omega
-    · rw [show D ⟨z, hzv⟩ = d z - 1 by
-        simp [D, fourCornerD, residualDegree, hzC]]
-      exact hDy'.trans (Nat.sub_le_sub_right (hfc.top_block z hzC) 1)
-  have hRhighP : ∀ z, P z → ∀ y, ¬ P y → R z ≥ R y := by
-    rintro ⟨z, hzv⟩ hz y hy
-    have hRy : R y ≤ d y.val := by simp [R, fourCornerV, residualDegree]
-    have hRy' : R y ≤ d c - 1 := by
-      have := hdegree_out y hy
-      omega
-    simp only [P, H, Finset.mem_insert] at hz
-    rcases hz with rfl | hzC
-    · rw [hRc]
-      omega
-    · rw [show R ⟨z, hzv⟩ = d z - 1 by
-        simp [R, fourCornerV, residualDegree, hzC]]
-      exact hRy'.trans (Nat.sub_le_sub_right (hfc.top_block z hzC) 1)
-  have htakeDR : ((Finset.univ.val.map R).sort (· ≥ ·)).take t =
-      ((Finset.univ.val.map D).sort (· ≥ ·)).take t := by
-    apply take_eq_of_common_high R D P (d v - 1) t hPcard ht_lt_km1.le
-    · intro z hz
-      exact (hDRcommonP z hz).symm
-    · exact hRhighP
-    · exact hDhighP
-  have hminB :
-      min (D bv : ℤ) (t : ℤ) = min (R bv : ℤ) (t : ℤ)
-        + (if d b ≤ t then 1 else 0) := by
-    rw [hDb, hRb]
-    norm_cast
-    by_cases hb : d b ≤ t
-    · have hb' : d b - 1 ≤ t := by omega
-      simp [hb, hb']
-      omega
-    · have htq : t ≤ d b := by omega
-      have htq' : t ≤ d b - 1 := by omega
-      simp [hb, htq, htq']
-  have hminX :
-      min (R xv : ℤ) (t : ℤ) = min (D xv : ℤ) (t : ℤ)
-        + (if d x ≤ t then 1 else 0) := by
-    rw [hRx, hDx]
-    norm_cast
-    by_cases hx : d x ≤ t
-    · have hx' : d x - 1 ≤ t := by omega
-      simp [hx, hx']
-      omega
-    · have hts : t ≤ d x := by omega
-      have hts' : t ≤ d x - 1 := by omega
-      simp [hx, hts, hts']
-  have htotalDR :
-      (∑ z, min (R z : ℤ) (t : ℤ)) =
-        (∑ z, min (D z : ℤ) (t : ℤ))
-          - (if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0) := by
-    let F : Finset W := Finset.univ
-    have hbF : bv ∈ F := by simp [F]
-    have hxF : xv ∈ F := by simp [F]
-    have hbneX : bv ≠ xv := by
-      intro heq
-      exact hfc.distinct.2.2.2.2.2 (congr_arg Subtype.val heq)
-    have hxE : xv ∈ F.erase bv := Finset.mem_erase.mpr ⟨hbneX.symm, hxF⟩
-    change (∑ z ∈ F, min (R z : ℤ) (t : ℤ)) =
-      (∑ z ∈ F, min (D z : ℤ) (t : ℤ))
-        - (if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0)
-    rw [← Finset.sum_erase_add F (fun z ↦ min (R z : ℤ) (t : ℤ)) hbF,
-      ← Finset.sum_erase_add F (fun z ↦ min (D z : ℤ) (t : ℤ)) hbF,
-      ← Finset.sum_erase_add (F.erase bv) (fun z ↦ min (R z : ℤ) (t : ℤ)) hxE,
-      ← Finset.sum_erase_add (F.erase bv) (fun z ↦ min (D z : ℤ) (t : ℤ)) hxE]
-    have hrest :
-        (∑ z ∈ (F.erase bv).erase xv, min (R z : ℤ) (t : ℤ)) =
-          ∑ z ∈ (F.erase bv).erase xv, min (D z : ℤ) (t : ℤ) := by
-      apply Finset.sum_congr rfl
-      intro z hz
-      have hzneb : z.val ≠ b := by
-        intro heq
-        have : z = bv := Subtype.ext heq
-        subst z
-        exact (Finset.mem_erase.mp (Finset.mem_erase.mp hz).2).1 rfl
-      have hznex : z.val ≠ x := by
-        intro heq
-        have : z = xv := Subtype.ext heq
-        subst z
-        exact (Finset.mem_erase.mp hz).1 rfl
-      congr 1
-      simp [D, R, fourCornerD, fourCornerV, residualDegree, hzneb, hznex]
-    rw [hrest, hminB, hminX]
-    omega
-  have hslackRD : erdosGallaiSlack R t = erdosGallaiSlack D t
-      - (if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0) := by
-    have h := slack_eq_of_take_eq R D t
-      (-(if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0)) htakeDR
-    have htotal : (∑ z, min (R z : ℤ) (t : ℤ)) =
-        (∑ z, min (D z : ℤ) (t : ℤ)) +
-          (-(if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0)) := by
-      rw [htotalDR]
-      omega
-    have := h htotal
-    omega
-  have hs_le_t : d x ≤ t := by
-    by_cases hs : d x ≤ t
-    · exact hs
-    · simp [hs] at hslackRD
-      by_cases hq : d b ≤ t
-      · simp [hq] at hslackRD
-        omega
-      · simp [hq] at hslackRD
-        omega
-  have ht_lt_q : t < d b := by
-    by_contra hnot
-    have hq : d b ≤ t := Nat.le_of_not_gt hnot
-    simp [hs_le_t, hq] at hslackRD
-    omega
-  have hD_eq_neg_one : erdosGallaiSlack D t = -1 := by
-    simp [hs_le_t, Nat.not_le_of_lt ht_lt_q] at hslackRD
-    omega
-  have hR_eq_zero : erdosGallaiSlack R t = 0 := by
-    simp [hs_le_t, Nat.not_le_of_lt ht_lt_q] at hslackRD
-    omega
-  have hDU_of_ne (z : W) (hzc : z.val ≠ c) (hza : z.val ≠ a) : D z = U z := by
-    simp [D, U, fourCornerD, fourCornerU, residualDegree, hzc, hza]
-  have htotalDU :
-      (∑ z, min (U z : ℤ) (t : ℤ)) = ∑ z, min (D z : ℤ) (t : ℤ) := by
-    change (∑ z ∈ (Finset.univ : Finset W), min (U z : ℤ) (t : ℤ)) =
-      ∑ z ∈ (Finset.univ : Finset W), min (D z : ℤ) (t : ℤ)
-    apply Finset.sum_congr rfl
-    intro z hz
-    by_cases hzc : z.val = c
-    · have : z = cv := Subtype.ext hzc
-      subst z
-      rw [hUc, hDc]
-      norm_cast
-      omega
-    by_cases hza : z.val = a
-    · have : z = av := Subtype.ext hza
-      subst z
-      rw [hUa, hDa]
-      norm_cast
-      omega
-    rw [hDU_of_ne z hzc hza]
-  let Q : W → Prop := fun z ↦ d c - 1 < U z
-  let g : ℕ := (Finset.univ.val.filter Q).card
-  have hQcard : (Finset.univ.val.filter Q).card = g := rfl
-  have hQcommon : ∀ z, Q z → D z = U z := by
-    intro z hz
-    have hzc : z.val ≠ c := by
-      intro heq
-      have : z = cv := Subtype.ext heq
-      subst z
-      simp [Q, hUc] at hz
-    have hza : z.val ≠ a := by
-      intro heq
-      have : z = av := Subtype.ext heq
-      subst z
-      simp [Q, hUa] at hz
-      omega
-    exact hDU_of_ne z hzc hza
-  have hQhighU : ∀ z, Q z → ∀ y, ¬ Q y → U z ≥ U y := by
-    intro z hz y hy
-    simp only [Q] at hz hy
-    omega
-  have hQhighD : ∀ z, Q z → ∀ y, ¬ Q y → D z ≥ D y := by
-    intro z hz y hy
-    have hzD := hQcommon z hz
-    have hzgt : d c - 1 < D z := by rwa [hzD]
-    by_cases hyc : y.val = c
-    · have : y = cv := Subtype.ext hyc
-      subst y
-      rw [hDc]
-      omega
-    by_cases hya : y.val = a
-    · have : y = av := Subtype.ext hya
-      subst y
-      rw [hDa]
-      omega
-    have hyDU := hDU_of_ne y hyc hya
-    simp only [Q] at hy
-    rw [hyDU]
-    omega
-  have hg_lt_t : g < t := by
-    by_contra hnot
-    have htg : t ≤ g := Nat.le_of_not_gt hnot
-    have htakeQU : ((Finset.univ.val.map U).sort (· ≥ ·)).take t =
-        ((Finset.univ.val.map D).sort (· ≥ ·)).take t := by
-      exact take_eq_of_common_high U D Q g t hQcard htg
-        (fun z hz ↦ (hQcommon z hz).symm) hQhighU hQhighD
-    have hslack := slack_eq_of_take_eq U D t 0 htakeQU (by
-      rw [htotalDU]
-      omega)
-    omega
-  have hP_ge_D : ∀ z, P z → d c - 1 ≤ D z := by
-    rintro ⟨z, hzv⟩ hz
-    simp only [P, H, Finset.mem_insert] at hz
-    rcases hz with rfl | hzC
-    · rw [hDc]
-      omega
-    · simp [D, fourCornerD, residualDegree, hzC]
-      have htop := hfc.top_block z hzC
-      omega
-  have hP_ge_U : ∀ z, P z → d c - 1 ≤ U z := by
-    rintro ⟨z, hzv⟩ hz
-    simp only [P, H, Finset.mem_insert] at hz
-    rcases hz with rfl | hzC
-    · rw [hUc]
-    · simp [U, fourCornerU, residualDegree, hzC]
-      have htop := hfc.top_block z hzC
-      omega
-  have hgeD : t ≤ (Finset.univ.val.filter (fun z ↦ d c - 1 ≤ D z)).card := by
-    have hsub : (Finset.univ.filter P) ⊆
-        Finset.univ.filter (fun z ↦ d c - 1 ≤ D z) := by
-      intro z hz
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-      exact hP_ge_D z hz
-    have hcardle := Finset.card_le_card hsub
-    change t ≤ (Finset.univ.filter (fun z ↦ d c - 1 ≤ D z)).card
-    have hPcard' : (Finset.univ.filter P).card = d v - 1 := hPcard
-    omega
-  have hgeU : t ≤ (Finset.univ.val.filter (fun z ↦ d c - 1 ≤ U z)).card := by
-    have hsub : (Finset.univ.filter P) ⊆
-        Finset.univ.filter (fun z ↦ d c - 1 ≤ U z) := by
-      intro z hz
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-      exact hP_ge_U z hz
-    have hcardle := Finset.card_le_card hsub
-    change t ≤ (Finset.univ.filter (fun z ↦ d c - 1 ≤ U z)).card
-    have hPcard' : (Finset.univ.filter P).card = d v - 1 := hPcard
-    omega
-  let HU : Finset W := Finset.univ.filter Q
-  let HD : Finset W := Finset.univ.filter (fun z ↦ d c - 1 < D z)
-  have hcv_not_HU : cv ∉ HU := by
-    simp [HU, Q, hUc]
-  have hHD_eq : HD = insert cv HU := by
-    ext z
-    simp only [HD, HU, Finset.mem_filter, Finset.mem_univ, true_and,
-      Finset.mem_insert]
-    by_cases hzc : z.val = c
-    · have hzcv : z = cv := Subtype.ext hzc
-      subst z
-      simp [hDc]
-      omega
-    by_cases hza : z.val = a
-    · have hzav : z = av := Subtype.ext hza
-      subst z
-      have havnecv : av ≠ cv := by
-        intro heq
-        exact hfc.distinct.1.symm (congr_arg Subtype.val heq)
-      simp [havnecv, Q, hDa, hUa]
-      omega
-    have hznecv : z ≠ cv := by
-      intro heq
-      exact hzc (congr_arg Subtype.val heq)
-    simp only [hznecv, false_or]
-    rw [hDU_of_ne z hzc hza]
-  have hHDcard : HD.card = g + 1 := by
-    have hHUcard : HU.card = g := by
-      change (Finset.univ.filter Q).card = g
-      exact hQcard
-    rw [hHD_eq, Finset.card_insert_of_notMem hcv_not_HU, hHUcard]
-  have hhighsum : (∑ z ∈ HD, D z) = (∑ z ∈ HU, U z) + d c := by
-    rw [hHD_eq, Finset.sum_insert hcv_not_HU, hDc]
-    have hsum : (∑ z ∈ HU, D z) = ∑ z ∈ HU, U z := by
-      apply Finset.sum_congr rfl
-      intro z hz
-      apply hQcommon z
-      exact (Finset.mem_filter.mp hz).2
-    rw [hsum]
-    omega
-  have htopU := take_sum_eq_of_threshold U (d c - 1) g t hQcard hg_lt_t.le hgeU
-  have htopD := take_sum_eq_of_threshold D (d c - 1) (g + 1) t (by
-      change HD.card = g + 1
-      exact hHDcard) (by omega) hgeD
-  have htopDU : (((Finset.univ.val.map D).sort (· ≥ ·)).take t).sum =
-      (((Finset.univ.val.map U).sort (· ≥ ·)).take t).sum + 1 := by
-    have hsub : t - g = (t - (g + 1)) + 1 := by omega
-    rw [hsub, Nat.add_mul, one_mul] at htopU
-    change _ = (∑ z ∈ HU, U z) + _ at htopU
-    change _ = (∑ z ∈ HD, D z) + _ at htopD
-    rw [hhighsum] at htopD
-    omega
-  have hgeDt : t ≤ (Finset.univ.val.filter (fun z ↦ t ≤ D z)).card := by
-    have hsub : (Finset.univ.filter (fun z ↦ d c - 1 ≤ D z)) ⊆
-        Finset.univ.filter (fun z ↦ t ≤ D z) := by
-      intro z hz
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-      omega
-    have hcardle := Finset.card_le_card hsub
-    change t ≤ (Finset.univ.filter (fun z ↦ t ≤ D z)).card
-    have hgeD' : t ≤ (Finset.univ.filter (fun z ↦ d c - 1 ≤ D z)).card := hgeD
-    exact hgeD'.trans hcardle
-  have hgeUt : t ≤ (Finset.univ.val.filter (fun z ↦ t ≤ U z)).card := by
-    have hsub : (Finset.univ.filter (fun z ↦ d c - 1 ≤ U z)) ⊆
-        Finset.univ.filter (fun z ↦ t ≤ U z) := by
-      intro z hz
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hz ⊢
-      omega
-    have hcardle := Finset.card_le_card hsub
-    change t ≤ (Finset.univ.filter (fun z ↦ t ≤ U z)).card
-    have hgeU' : t ≤ (Finset.univ.filter (fun z ↦ d c - 1 ≤ U z)).card := hgeU
-    exact hgeU'.trans hcardle
-  have htopminD := top_min_sum_eq D t hgeDt
-  have htopminU := top_min_sum_eq U t hgeUt
-  have htopDUZ :
-      (((((Finset.univ.val.map D).sort (· ≥ ·)).take t).map
-          (fun z ↦ (z : ℤ))).sum) =
-        (((((Finset.univ.val.map U).sort (· ≥ ·)).take t).map
-          (fun z ↦ (z : ℤ))).sum) + 1 := by
-    simp only [List.map_id_fun', id_eq]
-    rw [coe_sum, coe_sum]
-    exact_mod_cast htopDU
-  have hslackUD : erdosGallaiSlack U t = erdosGallaiSlack D t + 1 := by
-    rw [slack_total_form U t, slack_total_form D t, htopminU, htopminD, htotalDU,
-      htopDUZ]
-    omega
-  have hU_eq_zero : erdosGallaiSlack U t = 0 := by omega
-  let GU : Realization U := realizationOfGraphical hUgraphical
-  let HW : Finset W := Finset.univ.filter P
-  have hHWcard : HW.card = d v - 1 := by
-    change (Finset.univ.val.filter P).card = d v - 1
-    exact hPcard
-  have hHUcard : HU.card = g := by
-    change (Finset.univ.val.filter Q).card = g
-    exact hQcard
-  have hHUsub : HU ⊆ HW := by
-    intro z hz
-    have hzQ : Q z := by simpa [HU] using hz
-    have hzP : P z := by
-      by_contra hnotP
-      have hUz : U z ≤ d z.val := by simp [U, fourCornerU, residualDegree]
-      have hzdeg := hdegree_out z hnotP
-      simp only [Q] at hzQ
-      omega
-    simp [HW, hzP]
-  let E : Finset W := HW \ HU
-  have hEcard : E.card = (d v - 1) - g := by
-    simp only [E]
-    rw [Finset.card_sdiff_of_subset hHUsub, hHWcard, hHUcard]
-  have hchoose_pos : 0 < t - g := by omega
-  have hchoose_le : t - g ≤ E.card := by
-    rw [hEcard]
-    omega
-  let 𝒯 : Finset (Finset W) :=
-    (E.powersetCard (t - g)).image (fun J ↦ HU ∪ J)
-  have h𝒯ne : 𝒯.Nonempty := by
-    obtain ⟨J, hJsub, hJcard⟩ := Finset.exists_subset_card_eq hchoose_le
-    refine ⟨HU ∪ J, ?_⟩
-    apply Finset.mem_image.mpr
-    exact ⟨J, Finset.mem_powersetCard.mpr ⟨hJsub, hJcard⟩, rfl⟩
-  have h𝒯card : ∀ T ∈ 𝒯, T.card = t := by
-    intro T hT
-    obtain ⟨J, hJ, rfl⟩ := Finset.mem_image.mp hT
-    have hJdata := Finset.mem_powersetCard.mp hJ
-    have hdisj : Disjoint HU J := Finset.disjoint_left.mpr (by
-      intro z hzHU hzJ
-      exact (Finset.mem_sdiff.mp (hJdata.1 hzJ)).2 hzHU)
-    rw [Finset.card_union_of_disjoint hdisj, hHUcard, hJdata.2]
-    omega
-  have h𝒯top : ∀ T ∈ 𝒯, ∀ z ∈ T, ∀ y ∈ Tᶜ, U z ≥ U y := by
-    intro T hT
-    obtain ⟨J, hJ, rfl⟩ := Finset.mem_image.mp hT
-    have hJsub := (Finset.mem_powersetCard.mp hJ).1
-    intro z hz y hy
-    have hzge : d c - 1 ≤ U z := by
-      rcases Finset.mem_union.mp hz with hzHU | hzJ
-      · have hzQ : Q z := by simpa [HU] using hzHU
-        simp only [Q] at hzQ
-        omega
-      · have hzE := hJsub hzJ
-        have hzHW := (Finset.mem_sdiff.mp hzE).1
-        exact hP_ge_U z ((Finset.mem_filter.mp hzHW).2)
-    have hyHU : y ∉ HU := by
-      intro hyHU
-      exact (Finset.mem_compl.mp hy) (Finset.mem_union_left J hyHU)
-    have hyQ : ¬ Q y := by simpa [HU] using hyHU
-    simp only [Q] at hyQ
-    omega
-  have h𝒯tight : ∀ T ∈ 𝒯, TightUnion.EGTight GU.graph T := by
-    intro T hT
-    have htopGraph : ∀ z ∈ T, ∀ y ∈ Tᶜ, GU.graph.degree z ≥ GU.graph.degree y := by
-      simpa only [GU.degree_eq] using h𝒯top T hT
-    have hzero : erdosGallaiSlack (fun z ↦ GU.graph.degree z) t = 0 := by
-      simpa only [GU.degree_eq] using hU_eq_zero
-    exact (egTight_iff_erdosGallaiSlack_eq_zero_of_topFinset GU.graph (by omega)
-      (h𝒯card T hT) htopGraph).mpr hzero
-  have h𝒯union : 𝒯.biUnion id = HW := by
-    apply Finset.Subset.antisymm
-    · intro z hz
-      obtain ⟨T, hT, hzT⟩ := Finset.mem_biUnion.mp hz
-      obtain ⟨J, hJ, rfl⟩ := Finset.mem_image.mp hT
-      rcases Finset.mem_union.mp hzT with hzHU | hzJ
-      · exact hHUsub hzHU
-      · exact (Finset.mem_sdiff.mp ((Finset.mem_powersetCard.mp hJ).1 hzJ)).1
-    · intro z hzHW
-      by_cases hzHU : z ∈ HU
-      · obtain ⟨T, hT⟩ := h𝒯ne
-        refine Finset.mem_biUnion.mpr ⟨T, hT, ?_⟩
-        obtain ⟨J, hJ, rfl⟩ := Finset.mem_image.mp hT
-        exact Finset.mem_union_left J hzHU
-      · have hzE : z ∈ E := Finset.mem_sdiff.mpr ⟨hzHW, hzHU⟩
-        have hzAll : z ∈ (E.powersetCard (t - g)).biUnion id := by
-          rw [Finset.powersetCard_biUnion (by omega) hchoose_le]
-          exact hzE
-        obtain ⟨J, hJ, hzJ⟩ := Finset.mem_biUnion.mp hzAll
-        refine Finset.mem_biUnion.mpr ⟨HU ∪ J, ?_, Finset.mem_union_right HU hzJ⟩
-        exact Finset.mem_image.mpr ⟨J, hJ, rfl⟩
-  have h𝒯deg : ∀ z ∈ 𝒯.biUnion id, t ≤ GU.graph.degree z := by
-    intro z hz
-    have hzHW : z ∈ HW := by rwa [h𝒯union] at hz
-    rw [GU.degree_eq]
-    have hzge := hP_ge_U z (Finset.mem_filter.mp hzHW).2
-    omega
-  have hHWtight : TightUnion.EGTight GU.graph HW := by
-    rw [← h𝒯union]
-    exact TightUnion.egTight_biUnion GU.graph h𝒯ne h𝒯card h𝒯tight h𝒯deg
-  have hHWtop : ∀ z ∈ HW, ∀ y ∈ HWᶜ,
-      GU.graph.degree z ≥ GU.graph.degree y := by
-    intro z hz y hy
-    rw [GU.degree_eq, GU.degree_eq]
-    have hzge := hP_ge_U z (Finset.mem_filter.mp hz).2
-    have hyP : ¬ P y := by
-      intro hyP
-      exact (Finset.mem_compl.mp hy) (by simp [HW, hyP])
-    have hydeg := hdegree_out y hyP
-    have hUy : U y ≤ d y.val := by simp [U, fourCornerU, residualDegree]
-    omega
-  have hUmzeroRaw : erdosGallaiSlack (fun z ↦ GU.graph.degree z) (d v - 1) = 0 :=
-    (egTight_iff_erdosGallaiSlack_eq_zero_of_topFinset GU.graph (by omega)
-      hHWcard hHWtop).mp hHWtight
-  have hUmzero : erdosGallaiSlack U (d v - 1) = 0 := by
-    simpa only [GU.degree_eq] using hUmzeroRaw
-  have hslackU := (lemma_8_3b_slack_identities hfc).1
-  change erdosGallaiSlack U (d v - 1) = erdosGallaiSlack D (d v - 1)
-    + 1 + (if d a ≤ d v - 1 then 1 else 0) at hslackU
-  change erdosGallaiSlack D (d v - 1) < 0
-  omega
+  obtain ⟨R, hR⟩ := AlternatingWalk.confine_neighborhood ρ bb T
+    (observation0_delete_direction hfc.corner_cx) (by simp [T, bb, hbU]) hsize htop
+    (fun Q i j hQ hj hi hiv hdeg => neighborhood_exchange hQ hj hi hiv hdeg)
+  have hScard : S.card = d v := by
+    simpa [S, hfc.not_mem.1, hfc.not_mem.2.2.2, hfc.distinct.2.2.1] using hfc.card
+  have hSpos : ∀ u ∈ S, 0 < d u := fun u hu =>
+    pos_degree_of_mem_realizable hfc.corner_cx hu
+  let E := addVertexGraph_realizes_original hvS hScard hSpos R
+  refine ⟨E, ?_, ?_⟩
+  · exact addVertexGraph_neighborFinset_v v S hvS R.graph
+  · intro y hy
+    have he : E.graph.Adj b y := (E.mem_neighborFinset b y).mp hy
+    change (∃ (hb : b ≠ v) (hy : y ≠ v), R.graph.Adj ⟨b, hb⟩ ⟨y, hy⟩) ∨
+      (b = v ∧ y ∈ S) ∨ (y = v ∧ b ∈ S) at he
+    rcases he with ⟨_, hyv, hr⟩ | ⟨hbv, _⟩ | ⟨_, hb⟩
+    · have hm : (⟨y, hyv⟩ : W) ∈ R.neighborFinset bb := by
+        exact (R.mem_neighborFinset bb ⟨y, hyv⟩).mpr hr
+      exact (Finset.mem_filter.mp (hR hm)).2
+    · exact (hfc.ne_pivot.2.2.1 hbv).elim
+    · exact (hbS hb).elim
 
-/-- **Lemma 8.3e (one-sided bound).** Manuscript §8.2: `q ≥ k`. -/
-theorem lemma_8_3e_one_sided_bound {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
+/-- **Lemma 8.3b (one-sided bound).** Manuscript §8.2: `q ≥ k`. -/
+theorem lemma_8_3b_one_sided_bound {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
     (hfc : FourCorner d v C₀ c a b x) :
     d v ≤ d b := by
   classical
-  let W := {u : V // u ≠ v}
-  let D : W → ℕ := fourCornerD d v C₀ a x
-  let U : W → ℕ := fourCornerU d v C₀ c x
-  let R : W → ℕ := fourCornerV d v C₀ a b
-  let t := d v - 1
-  have hk : 2 ≤ d v := by rw [← hfc.card]; omega
-  have hUgraphical : Graphical U := by
-    change Graphical (residualDegree d v (insert c (insert x C₀)))
-    exact observation0_delete_direction hfc.corner_cx
-  have hRgraphical : Graphical R := by
-    change Graphical (residualDegree d v (insert a (insert b C₀)))
-    exact observation0_delete_direction hfc.corner_ab
-  obtain ⟨G₀, hG₀⟩ := hfc.corner_cx
-  have hk_lt_cardV : d v < Fintype.card V := by
-    rw [← G₀.degree_eq_apply v]
-    exact G₀.graph.degree_lt_card_verts v
-  have hWcard : Fintype.card W = Fintype.card V - 1 := by
-    simp [W]
-  have ht_cardW : t ≤ Fintype.card W := by
-    rw [hWcard]
-    dsimp [t]
-    omega
-  have hU_nonneg : 0 ≤ erdosGallaiSlack U t :=
-    erdosGallaiSlack_nonneg_of_graphical U hUgraphical t ht_cardW
-  have hR_nonneg : 0 ≤ erdosGallaiSlack R t :=
-    erdosGallaiSlack_nonneg_of_graphical R hRgraphical t ht_cardW
-  have hslack0 := lemma_8_3b_slack_identities hfc
-  have hslackU := hslack0.1
-  have hslackR := hslack0.2
-  change erdosGallaiSlack U t = erdosGallaiSlack D t + 1
-      + (if d a ≤ t then 1 else 0) at hslackU
-  change erdosGallaiSlack R t = erdosGallaiSlack D t
-      - (if d b ≤ t then 1 else 0) + (if d x ≤ t then 1 else 0) at hslackR
-  by_cases hsigma : erdosGallaiSlack D t < 0
-  · have hp : d v ≤ d a := by
-      by_contra hnot
-      have hpa : d a ≤ t := by
-        dsimp [t]
-        omega
-      have hqb : d b ≤ t := hfc.ordered.2.1.trans hpa
-      have hsx : d x ≤ t := hfc.ordered.1.trans hqb
-      rw [if_pos hqb, if_pos hsx] at hslackR
-      omega
-    have hpa : ¬d a ≤ t := by
-      dsimp [t]
-      omega
-    rw [if_neg hpa] at hslackU
-    have hsigma_eq : erdosGallaiSlack D t = -1 := by omega
-    by_contra hnot
-    have hqb : d b ≤ t := by
-      dsimp [t]
-      omega
-    have hsx : d x ≤ t := hfc.ordered.1.trans hqb
-    rw [if_pos hqb, if_pos hsx, hsigma_eq] at hslackR
-    omega
-  · have hsigma_nonneg : 0 ≤ erdosGallaiSlack D t := le_of_not_gt hsigma
-    have hk_cardW : d v ≤ Fintype.card W := by
-      rw [hWcard]
-      omega
-    have hneg_exists : ∃ j : ℕ, j ≤ Fintype.card W ∧ erdosGallaiSlack D j < 0 := by
-      have hDpos : ∀ u ∈ insert a (insert x C₀), 0 < d u := by
-        intro u hu
-        rcases Finset.mem_insert.mp hu with hua | hu
-        · subst u
-          exact pos_degree_of_mem_realizable hfc.corner_ab (by simp)
-        rcases Finset.mem_insert.mp hu with hux | huC
-        · subst u
-          exact pos_degree_of_mem_realizable hfc.corner_cx (by simp)
-        · exact pos_degree_of_mem_realizable hfc.corner_ab (by simp [huC])
-      have hUpos : ∀ u ∈ insert c (insert x C₀), 0 < d u := by
-        intro u hu
-        exact pos_degree_of_mem_realizable hfc.corner_cx hu
-      have hvD : v ∉ insert a (insert x C₀) := by
-        simp [hfc.ne_pivot.2.1.symm, hfc.ne_pivot.2.2.2.symm, hfc.pivot_not_mem]
-      have hvU : v ∉ insert c (insert x C₀) := by
-        simp [hfc.ne_pivot.1.symm, hfc.ne_pivot.2.2.2.symm, hfc.pivot_not_mem]
-      have hDcard : (insert a (insert x C₀)).card = d v := by
-        simpa [hfc.not_mem.2.1, hfc.not_mem.2.2.2,
-          hfc.distinct.2.2.2.2.1] using hfc.card
-      have hUcard : (insert c (insert x C₀)).card = d v := by
-        simpa [hfc.not_mem.1, hfc.not_mem.2.2.2,
-          hfc.distinct.2.2.1] using hfc.card
-      have hDnot : ¬ Graphical D := by
-        intro hDgraphical
-        apply hfc.not_corner_ax
-        apply observation0_add_direction hvD hDcard hDpos
-        exact hDgraphical
-      have residual_sum_eq (S : Finset V) (hvS : v ∉ S) (hcard : S.card = d v)
-          (hpos : ∀ u ∈ S, 0 < d u) :
-          (∑ z : W, residualDegree d v S z) = (∑ z : W, d z.val) - d v := by
-        have hindicator : (∑ z : W, if z.val ∈ S then 1 else 0) = S.card := by
-          rw [Finset.sum_boole]
-          apply Finset.card_bij (fun z _ ↦ z.val)
-          · intro z hz
-            exact (Finset.mem_filter.mp hz).2
-          · intro z₁ _ z₂ _ heq
-            exact Subtype.ext heq
-          · intro z hz
-            have hzv : z ≠ v := by
-              intro hzv
-              subst z
-              exact hvS hz
-            refine ⟨⟨z, hzv⟩, ?_, rfl⟩
-            simp [hz]
-        have hpoint (z : W) :
-            residualDegree d v S z + (if z.val ∈ S then 1 else 0) = d z.val := by
-          by_cases hz : z.val ∈ S
-          · simp only [residualDegree, if_pos hz]
-            exact Nat.sub_add_cancel (hpos z.val hz)
-          · simp [residualDegree, hz]
-        apply Nat.eq_sub_of_add_eq
-        rw [← hcard, ← hindicator, ← Finset.sum_add_distrib]
-        exact Finset.sum_congr rfl (fun z _ ↦ hpoint z)
-      have hDsum : (∑ z : W, D z) = (∑ z : W, d z.val) - d v := by
-        change (∑ z : W, residualDegree d v (insert a (insert x C₀)) z) = _
-        exact residual_sum_eq (insert a (insert x C₀)) hvD hDcard hDpos
-      have hUsum : (∑ z : W, U z) = (∑ z : W, d z.val) - d v := by
-        change (∑ z : W, residualDegree d v (insert c (insert x C₀)) z) = _
-        exact residual_sum_eq (insert c (insert x C₀)) hvU hUcard hUpos
-      have hUeven : Even (∑ z : W, U z) := by
-        let G : Realization U := realizationOfGraphical hUgraphical
-        rw [even_iff_exists_two_mul]
-        refine ⟨G.graph.edgeFinset.card, ?_⟩
-        have hsum := G.graph.sum_degrees_eq_twice_card_edges
-        simpa only [G.degree_eq] using hsum
-      have hDeven : Even (∑ z : W, D z) := by
-        rw [hDsum, ← hUsum]
-        exact hUeven
-      exact exists_neg_slack_of_not_graphical D hDeven hDnot
-    obtain ⟨j, hjcard, hjneg⟩ := hneg_exists
-    have hj_not_high : ¬d v + 1 ≤ j := by
-      intro hj
-      have hagree := (lemma_8_3c_agreement_above_pivot hfc).1 j hj
-      change erdosGallaiSlack D j = erdosGallaiSlack U j at hagree
-      have hUj := erdosGallaiSlack_nonneg_of_graphical U hUgraphical j hjcard
-      omega
-    have hj_not_low : ¬j + 2 ≤ d v := by
-      intro hj
-      have hprop := lemma_8_3d_lower_witness_propagation hfc hj
-      change erdosGallaiSlack D j < 0 → erdosGallaiSlack D t < 0 at hprop
-      exact hsigma (hprop hjneg)
-    have hj_not_t : j ≠ t := by
-      intro hj
-      subst j
-      omega
-    have hj_eq : j = d v := by
-      dsimp [t] at hj_not_t
-      omega
-    have hDk_neg : erdosGallaiSlack D (d v) < 0 := by
-      rw [← hj_eq]
-      exact hjneg
-    have hpq : d a = d b := by
-      by_contra hpq
-      have hqp : d b < d a := lt_of_le_of_ne hfc.ordered.2.1 (Ne.symm hpq)
-      have hagree := (lemma_8_3c_agreement_above_pivot hfc).2 hqp
-      change erdosGallaiSlack D (d v) = erdosGallaiSlack U (d v) at hagree
-      have hUk := erdosGallaiSlack_nonneg_of_graphical U hUgraphical (d v) hk_cardW
-      omega
-    by_contra hnot
-    have hp_le_t : d a ≤ t := by
-      dsimp [t]
-      rw [hpq]
-      omega
-    let cv : W := ⟨c, hfc.ne_pivot.1⟩
-    let av : W := ⟨a, hfc.ne_pivot.2.1⟩
-    let bv : W := ⟨b, hfc.ne_pivot.2.2.1⟩
-    let xv : W := ⟨x, hfc.ne_pivot.2.2.2⟩
-    have hDb : D bv = d b := by
-      simp [D, bv, fourCornerD, residualDegree, hfc.distinct.2.2.2.1.symm,
-        hfc.distinct.2.2.2.2.2, hfc.not_mem.2.2.1]
-    have block_card (K : Finset V) (hvK : v ∉ K) :
-        (Finset.univ.filter (fun z : W ↦ z.val ∈ K)).card = K.card := by
-      apply Finset.card_bij (fun z _ ↦ z.val)
-      · intro z hz
-        exact (Finset.mem_filter.mp hz).2
-      · intro z₁ _ z₂ _ heq
-        exact Subtype.ext heq
-      · intro z hz
-        have hzv : z ≠ v := by
-          intro hzv
-          subst z
-          exact hvK hz
-        refine ⟨⟨z, hzv⟩, ?_, rfl⟩
-        simp [hz]
-    have topBlock_data (K : Finset W) (m : ℕ) (hKcard : K.card = m)
-        (hKhigh : ∀ z ∈ K, ∀ y ∈ Kᶜ, D y ≤ D z) :
-        K.val.map D = ((Finset.univ.val.map D).sort (· ≥ ·)).take m ∧
-          Kᶜ.val.map D = ((Finset.univ.val.map D).sort (· ≥ ·)).drop m := by
-      let A : Multiset ℕ := K.val.map D
-      let B : Multiset ℕ := Kᶜ.val.map D
-      have hpartition : K.val + Kᶜ.val = (Finset.univ : Finset W).val := by
-        ext z
-        rw [Multiset.count_add]
-        by_cases hz : z ∈ K
-        · rw [Multiset.count_eq_one_of_mem K.nodup hz,
-            Multiset.count_eq_zero_of_notMem (by simpa using hz),
-            Multiset.count_eq_one_of_mem Finset.univ.nodup (Finset.mem_univ z)]
-        · rw [Multiset.count_eq_zero_of_notMem hz,
-            Multiset.count_eq_one_of_mem Kᶜ.nodup (by simpa using hz),
-            Multiset.count_eq_one_of_mem Finset.univ.nodup (Finset.mem_univ z)]
-      have hsort : ((Finset.univ.val.map D).sort (· ≥ ·)) =
-          A.sort (· ≥ ·) ++ B.sort (· ≥ ·) := by
-        rw [← hpartition, Multiset.map_add]
-        change ((A + B).sort (· ≥ ·)) = _
-        apply sort_add_of_high A B
-        intro z hz y hy
-        obtain ⟨z', hz', rfl⟩ := Multiset.mem_map.mp hz
-        obtain ⟨y', hy', rfl⟩ := Multiset.mem_map.mp hy
-        exact hKhigh z' hz' y' hy'
-      have hAlength : (A.sort (· ≥ ·)).length = m := by simp [A, hKcard]
-      constructor
-      · rw [hsort, ← hAlength, List.take_left]
-        exact (Multiset.sort_eq A (· ≥ ·)).symm
-      · rw [hsort, ← hAlength, List.drop_left]
-        exact (Multiset.sort_eq B (· ≥ ·)).symm
-    let Tm : Finset W := Finset.univ.filter (fun z : W ↦ z.val ∈ insert c C₀)
-    let Tk : Finset W := Finset.univ.filter (fun z : W ↦ z.val ∈ insert b (insert c C₀))
-    have hvTm : v ∉ insert c C₀ := by
-      simp [hfc.ne_pivot.1.symm, hfc.pivot_not_mem]
-    have hvTk : v ∉ insert b (insert c C₀) := by
-      simp [hfc.ne_pivot.1.symm, hfc.ne_pivot.2.2.1.symm, hfc.pivot_not_mem]
-    have hTmcard : Tm.card = t := by
-      rw [show Tm.card = (insert c C₀).card by
-        exact block_card (insert c C₀) hvTm]
-      simp [hfc.not_mem.1]
-      dsimp [t]
-      have := hfc.card
-      omega
-    have hTkcard : Tk.card = d v := by
-      rw [show Tk.card = (insert b (insert c C₀)).card by
-        exact block_card (insert b (insert c C₀)) hvTk]
-      simp [hfc.not_mem.1, hfc.not_mem.2.2.1, hfc.distinct.2.1.symm]
-      have := hfc.card
-      omega
-    have hTk : Tk = insert bv Tm := by
-      ext z
-      simp only [Tk, Tm, Finset.mem_filter, Finset.mem_univ, true_and,
-        Finset.mem_insert]
-      constructor
-      · rintro (hzb | hzc | hzC)
-        · exact Or.inl (Subtype.ext hzb)
-        · exact Or.inr (Or.inl hzc)
-        · exact Or.inr (Or.inr hzC)
-      · rintro (hzb | hzc | hzC)
-        · exact Or.inl (congrArg Subtype.val hzb)
-        · exact Or.inr (Or.inl hzc)
-        · exact Or.inr (Or.inr hzC)
-    have hbTm : bv ∉ Tm := by
-      simp [Tm, bv, hfc.distinct.2.1.symm, hfc.not_mem.2.2.1]
-    have hTmcomp : Tmᶜ = insert bv Tkᶜ := by
-      ext z
-      rw [hTk]
-      by_cases hzb : z = bv
-      · subst z
-        simp [hbTm]
-      · simp [hzb]
-    have hD_le_p (z : W) (hz : z ∈ Tkᶜ) : D z ≤ d a - 1 := by
-      have hzTk : z.val ∉ insert b (insert c C₀) := by
-        simpa [Tk] using hz
-      have hzb : z.val ≠ b := by
-        intro h
-        exact hzTk (by simp [h])
-      have hzc : z.val ≠ c := by
-        intro h
-        exact hzTk (by simp [h])
-      have hzC : z.val ∉ C₀ := by
-        intro h
-        exact hzTk (by simp [h])
-      by_cases hza : z.val = a
-      · have : z = av := Subtype.ext hza
-        subst z
-        simp [D, av, fourCornerD, residualDegree]
-      · by_cases hzx : z.val = x
-        · have : z = xv := Subtype.ext hzx
-          subst z
-          simp [D, xv, fourCornerD, residualDegree]
-          have hsx := (lemma_8_3a_strict_outer_gaps hfc).2
-          rw [← hpq] at hsx
-          omega
-        · have htail := hfc.tail z.val z.property hzC hzc hza hzb hzx
-          have hsx := (lemma_8_3a_strict_outer_gaps hfc).2
-          rw [← hpq] at hsx
-          have hDz : D z = d z.val := by
-            simp [D, fourCornerD, residualDegree, hzC, hza, hzx]
-          rw [hDz]
-          omega
-    have hTmhigh : ∀ z ∈ Tm, ∀ y ∈ Tmᶜ, D y ≤ D z := by
-      intro z hz y hy
-      have hzmem : z.val ∈ insert c C₀ := by simpa [Tm] using hz
-      have hycases : y = bv ∨ y ∈ Tkᶜ := by simpa [hTmcomp] using hy
-      have hDyle : D y ≤ d a := by
-        rcases hycases with rfl | hyTk
-        · rw [hDb, ← hpq]
-        · exact (hD_le_p y hyTk).trans (Nat.sub_le _ _)
-      rcases Finset.mem_insert.mp hzmem with hzc | hzC
-      · have : z = cv := Subtype.ext hzc
-        subst z
-        have hDcv : D cv = d c := by
-          simp [D, cv, fourCornerD, residualDegree, hfc.distinct.1,
-            hfc.distinct.2.2.1, hfc.not_mem.1]
-        rw [hDcv]
-        exact hDyle.trans hfc.ordered.2.2
-      · have hDz : D z = d z.val - 1 := by
-          simp [D, fourCornerD, residualDegree, hzC]
-        rw [hDz]
-        have htop := hfc.top_block z.val hzC
-        have hgaps := (lemma_8_3a_strict_outer_gaps hfc).1
-        omega
-    have hTkhigh : ∀ z ∈ Tk, ∀ y ∈ Tkᶜ, D y ≤ D z := by
-      intro z hz y hy
-      rw [hTk] at hz
-      rcases Finset.mem_insert.mp hz with rfl | hzTm
-      · rw [hDb, ← hpq]
-        exact (hD_le_p y hy).trans (Nat.sub_le _ _)
-      · exact hTmhigh z hzTm y (by rw [hTmcomp]; exact Finset.mem_insert_of_mem hy)
-    obtain ⟨hTmvals, hTmcompvals⟩ := topBlock_data Tm t hTmcard hTmhigh
-    obtain ⟨hTkvals, hTkcompvals⟩ := topBlock_data Tk (d v) hTkcard hTkhigh
-    have hslackTm := erdosGallaiSlack_eq_of_topBlock D hTmcard hTmvals hTmcompvals
-    have hslackTk := erdosGallaiSlack_eq_of_topBlock D hTkcard hTkvals hTkcompvals
-    have hbTk : bv ∈ Tk := by rw [hTk]; exact Finset.mem_insert_self _ _
-    have hbTkcomp : bv ∉ Tkᶜ := by simpa using hbTk
-    have htopSum : (∑ z ∈ Tk, (D z : ℤ)) =
-        (d b : ℤ) + ∑ z ∈ Tm, (D z : ℤ) := by
-      rw [hTk, Finset.sum_insert hbTm, hDb]
-    have htailTm : (∑ z ∈ Tmᶜ, (min (D z) t : ℤ)) =
-        (d b : ℤ) + ∑ z ∈ Tkᶜ, (D z : ℤ) := by
-      rw [hTmcomp, Finset.sum_insert hbTkcomp]
-      have hb_le_t : d b ≤ t := by rw [← hpq]; exact hp_le_t
-      have hb_le_t_int : (d b : ℤ) ≤ (t : ℤ) := by exact_mod_cast hb_le_t
-      rw [hDb, min_eq_left hb_le_t_int]
-      congr 1
-      apply Finset.sum_congr rfl
-      intro z hz
-      rw [min_eq_left]
-      have hz_le_t : D z ≤ t := by
-        have hzD := hD_le_p z hz
-        omega
-      exact_mod_cast hz_le_t
-    have htailTk : (∑ z ∈ Tkᶜ, (min (D z) (d v) : ℤ)) =
-        ∑ z ∈ Tkᶜ, (D z : ℤ) := by
-      apply Finset.sum_congr rfl
-      intro z hz
-      rw [min_eq_left]
-      have hz_le_k : D z ≤ d v := by
-        have hzD := hD_le_p z hz
-        omega
-      exact_mod_cast hz_le_k
-    have hrec : erdosGallaiSlack D (d v) =
-        erdosGallaiSlack D t + 2 * ((t : ℤ) - (d a : ℤ)) := by
-      rw [hslackTk, hslackTm, htailTk, htailTm, htopSum]
-      rw [← hpq]
-      have ht_eq : d v = t + 1 := by dsimp [t]; omega
-      push_cast [ht_eq]
-      ring
-    have hrec_nonneg : erdosGallaiSlack D t ≤ erdosGallaiSlack D (d v) := by
-      rw [hrec]
-      have hdiff_nonneg : 0 ≤ (t : ℤ) - (d a : ℤ) := by
-        exact sub_nonneg.mpr (by exact_mod_cast hp_le_t)
-      exact le_add_of_nonneg_right (mul_nonneg (by norm_num) hdiff_nonneg)
-    exact (not_lt_of_ge (hsigma_nonneg.trans hrec_nonneg)) hDk_neg
+  by_contra hbound
+  have hsmall : d b < d v := Nat.lt_of_not_ge hbound
+  obtain ⟨E, hEv, hEb⟩ := hfc.confined_realization hsmall
+  obtain ⟨F, hFv⟩ := hfc.corner_ab
+  have hE (w : V) : E.graph.Adj v w ↔ w ∈ insert c (insert x C₀) := by
+    rw [← E.mem_neighborFinset, hEv]
+  have hF (w : V) : F.graph.Adj v w ↔ w ∈ insert a (insert b C₀) := by
+    rw [← F.mem_neighborFinset, hFv]
+  have hfa : F.graph.Adj v a := (hF a).mpr (by simp)
+  have hea : ¬ E.graph.Adj v a := by
+    rw [hE]
+    simp [hfc.distinct.1.symm, hfc.distinct.2.2.2.2.1, hfc.not_mem.2.1]
+  have hU : ∀ y ∈ insert c C₀, E.graph.Adj v y := by
+    intro y hy
+    apply (hE y).mpr
+    rcases Finset.mem_insert.mp hy with h | h
+    · simp [h]
+    · simp [h]
+  have hconf : ∀ t, F.graph.Adj v t → ¬ E.graph.Adj v t → t ≠ a →
+      ∀ y, E.graph.Adj t y → y ∈ insert c C₀ := by
+    intro t htF htE hta y hty
+    have ht := (hF t).mp htF
+    rcases Finset.mem_insert.mp ht with h | ht
+    · exact (hta h).elim
+    rcases Finset.mem_insert.mp ht with h | ht
+    · subst t
+      exact hEb ((E.mem_neighborFinset b y).mpr hty)
+    · exact (htE ((hE t).mpr (by simp [ht]))).elim
+  rcases AlternatingWalk.first_return_switch E F hfa hea (insert c C₀) hU hconf with
+    ⟨y, hyE, hyF, hswitchE, hswitchF⟩ | ⟨y, hyU, hswitchE⟩
+  · by_cases hyx : y = x
+    · subst y
+      apply hfc.not_corner_bx
+      simpa [hFv, Finset.erase_insert, hfc.distinct.2.2.2.1, hfc.not_mem.2.1,
+        Finset.insert_comm] using hswitchF
+    · have hyU : y ∈ insert c C₀ := by
+        have hy := (hE y).mp hyE
+        simp only [Finset.mem_insert] at hy ⊢
+        tauto
+      apply hfc.blocked_top hyU
+      simpa [hEv] using hswitchE
+  · apply hfc.blocked_top hyU
+    simpa [hEv] using hswitchE
 
 /-- Complementing every realization reverses a four-corner configuration. -/
 theorem fourCorner_complement {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
@@ -4451,14 +2484,14 @@ theorem fourCorner_complement {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x
     dsimp [dc]
     omega
 
-/-- **Lemma 8.3f (complementation).** Manuscript §8.2: `p ≤ k`, proved by applying Lemma 8.3e to the
+/-- **Lemma 8.3c (complementation).** Manuscript §8.2: `p ≤ k`, proved by applying Lemma 8.3b to the
 complementary sequence — which is exactly why these are stated about the configuration. -/
-theorem lemma_8_3f_complementation {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
+theorem lemma_8_3c_complementation {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
     (hfc : FourCorner d v C₀ c a b x) :
     d a ≤ d v := by
   classical
   have hfc' := fourCorner_complement hfc
-  have hbound := lemma_8_3e_one_sided_bound hfc'
+  have hbound := lemma_8_3b_one_sided_bound hfc'
   change Fintype.card V - 1 - d v ≤ Fintype.card V - 1 - d a at hbound
   obtain ⟨G, _hG⟩ := hfc.corner_cx
   have hva : d v < Fintype.card V := by
@@ -4469,19 +2502,66 @@ theorem lemma_8_3f_complementation {d : V → ℕ} {v : V} {C₀ : Finset V} {c 
     exact G.graph.degree_lt_card_verts a
   omega
 
-/-- **Theorem 8.3**, the point of the section: at a four-corner configuration the two middle degrees
-equal the pivot degree. Manuscript §8.2, *"Lemmas 8.3e and 8.3f give `p = q = k`"*. Derived here
-rather than assumed, so it charges 8.3e and 8.3f and nothing else. (Until 2026-08-24 this sentence
+/-- **Theorem 8.3, its middle-degree half**: at a four-corner configuration the two middle degrees
+equal the pivot degree. ⚠ This is HALF of the printed theorem; the other half, that `{v, a, b}` is
+exactly the degree-`d v` class, is `fourCorner_degreeClass_eq` below. Until 2026-09-19 this docstring
+claimed the whole theorem and that half had no declaration at all — it was proved only as a local
+`have` — which is how the 2026-09-18 correspondence audit came to classify Theorem 8.3 as having no
+carrier. Manuscript §8.2, *"Lemmas 8.3b and 8.3c give `p = q = k`"*. Derived here
+rather than assumed, so it charges 8.3b and 8.3c and nothing else. (Until 2026-08-24 this sentence
 said its `sorryAx` comes from those two. There is no `sorry` anywhere in this file, and `sbPlus` has
 been in the baseline's `sorryAx`-free Part B since 2026-08-19 — a reader auditing the surface from
 docstrings would have recorded an open obligation that does not exist.) -/
 theorem theorem_8_3_middle_degrees {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
     (hfc : FourCorner d v C₀ c a b x) :
     d a = d v ∧ d b = d v := by
-  have hq := lemma_8_3e_one_sided_bound hfc
-  have hp := lemma_8_3f_complementation hfc
+  have hq := lemma_8_3b_one_sided_bound hfc
+  have hp := lemma_8_3c_complementation hfc
   have hba := hfc.ordered.2.1
   omega
+
+/-- **Theorem 8.3, the class equality in the manuscript's own names.** At a four-corner
+configuration the degree-`d v` class is exactly `{v, a, b}` — the manuscript's *"`{v,a,b}` is exactly
+the degree-`k` class"*, §8.2.
+
+Stated publicly 2026-09-19. The equality was already proved and kernel-checked, but only as a local
+`have` inside `yFamilyPivot_degreeClass_card`, which exposes the ORDER-FREE count; the correspondence
+audit of 2026-09-18 therefore classified Theorem 8.3 NO-DECLARATION although nothing about it was
+unproved. It is stated at `FourCorner` rather than at `YFamilyPivot` so that `a` and `b` are the
+configuration's own corners and not existentials — the positional-versus-existential divergence
+recorded as rows 3.3 and 3.5 of `PROSE_LEAN_GAPS.md`. -/
+theorem fourCorner_degreeClass_eq {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
+    (hfc : FourCorner d v C₀ c a b x) :
+    Finset.univ.filter (fun u => d u = d v) = {v, a, b} := by
+  classical
+  have hmid := theorem_8_3_middle_degrees hfc
+  have hgaps := lemma_8_3a_strict_outer_gaps hfc
+  ext u
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+    Finset.mem_singleton]
+  constructor
+  · intro hdu
+    by_cases huv : u = v
+    · exact Or.inl huv
+    by_cases hua : u = a
+    · exact Or.inr (Or.inl hua)
+    by_cases hub : u = b
+    · exact Or.inr (Or.inr hub)
+    by_cases huC : u ∈ C₀
+    · have htop := hfc.top_block u huC
+      omega
+    by_cases huc : u = c
+    · subst u
+      omega
+    by_cases hux : u = x
+    · subst u
+      omega
+    have htail := hfc.tail u huv huC huc hua hub hux
+    omega
+  · rintro (rfl | rfl | rfl)
+    · rfl
+    · exact hmid.1
+    · exact hmid.2
 
 /-- **(8.3′), the degree class.** Manuscript Theorem 8.3: at a yFamily pivot the degree-`d v` class is
 exactly `{v, a, b}`, so it has three members. Order-free: it counts a class rather than naming its
@@ -4492,38 +2572,48 @@ theorem yFamilyPivot_degreeClass_card {d : V → ℕ} {v : V} (h : YFamilyPivot 
   obtain ⟨C₀, c, a, b, x, hfc⟩ := fourCorner_of_yFamilyPivot h
   have hmid := theorem_8_3_middle_degrees hfc
   have hgaps := lemma_8_3a_strict_outer_gaps hfc
-  have hclass : Finset.univ.filter (fun u => d u = d v) = {v, a, b} := by
-    ext u
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-      Finset.mem_singleton]
-    constructor
-    · intro hdu
-      by_cases huv : u = v
-      · exact Or.inl huv
-      by_cases hua : u = a
-      · exact Or.inr (Or.inl hua)
-      by_cases hub : u = b
-      · exact Or.inr (Or.inr hub)
-      by_cases huC : u ∈ C₀
-      · have htop := hfc.top_block u huC
-        omega
-      by_cases huc : u = c
-      · subst u
-        omega
-      by_cases hux : u = x
-      · subst u
-        omega
-      have htail := hfc.tail u huv huC huc hua hub hux
-      omega
-    · rintro (rfl | rfl | rfl)
-      · rfl
-      · exact hmid.1
-      · exact hmid.2
-  rw [hclass]
+  rw [fourCorner_degreeClass_eq hfc]
   have hva : v ≠ a := hfc.ne_pivot.2.1.symm
   have hvb : v ≠ b := hfc.ne_pivot.2.2.1.symm
   have hab : a ≠ b := hfc.distinct.2.2.2.1
   simp [hva, hvb, hab]
+
+/-- **(8.3′) above the class, in the manuscript's own names.** At a four-corner configuration the
+vertices of degree above `d v` are exactly `c` together with `C₀` — the manuscript's `u_1, …,
+u_{k−1}`, §8.2. Public for the same reason as `fourCorner_degreeClass_eq`: the set equality was
+proved only as a local `have` inside `yFamilyPivot_card_above`, which exposes the count. -/
+theorem fourCorner_above_eq {d : V → ℕ} {v : V} {C₀ : Finset V} {c a b x : V}
+    (hfc : FourCorner d v C₀ c a b x) :
+    Finset.univ.filter (fun u => d v < d u) = insert c C₀ := by
+  classical
+  have hmid := theorem_8_3_middle_degrees hfc
+  have hgaps := lemma_8_3a_strict_outer_gaps hfc
+  ext u
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
+  constructor
+  · intro hdu
+    by_cases huc : u = c
+    · exact Or.inl huc
+    by_cases huC : u ∈ C₀
+    · exact Or.inr huC
+    by_cases huv : u = v
+    · subst u
+      omega
+    by_cases hua : u = a
+    · subst u
+      omega
+    by_cases hub : u = b
+    · subst u
+      omega
+    by_cases hux : u = x
+    · subst u
+      omega
+    have htail := hfc.tail u huv huC huc hua hub hux
+    omega
+  · rintro (rfl | huC)
+    · omega
+    · have htop := hfc.top_block u huC
+      omega
 
 /-- **(8.3′), the count above.** Manuscript §8.2: the vertices above `v`'s degree class are exactly
 `u_1, …, u_{k−1}`, so there are `d v − 1` of them. Together with `yFamilyPivot_degreeClass_card` this is
@@ -4539,34 +2629,7 @@ theorem yFamilyPivot_card_above {d : V → ℕ} {v : V} (h : YFamilyPivot d v) :
   obtain ⟨C₀, c, a, b, x, hfc⟩ := fourCorner_of_yFamilyPivot h
   have hmid := theorem_8_3_middle_degrees hfc
   have hgaps := lemma_8_3a_strict_outer_gaps hfc
-  have habove : Finset.univ.filter (fun u => d v < d u) = insert c C₀ := by
-    ext u
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-    constructor
-    · intro hdu
-      by_cases huc : u = c
-      · exact Or.inl huc
-      by_cases huC : u ∈ C₀
-      · exact Or.inr huC
-      by_cases huv : u = v
-      · subst u
-        omega
-      by_cases hua : u = a
-      · subst u
-        omega
-      by_cases hub : u = b
-      · subst u
-        omega
-      by_cases hux : u = x
-      · subst u
-        omega
-      have htail := hfc.tail u huv huC huc hua hub hux
-      omega
-    · rintro (rfl | huC)
-      · omega
-      · have htop := hfc.top_block u huC
-        omega
-  rw [habove, Finset.card_insert_of_notMem hfc.not_mem.1]
+  rw [fourCorner_above_eq hfc, Finset.card_insert_of_notMem hfc.not_mem.1]
   have hcard := hfc.card
   have hk : 2 ≤ d v := by omega
   omega
@@ -4632,7 +2695,10 @@ theorem yFamilyPivot_same_degree {d : V → ℕ} {v w : V}
     rw [card_ge v hv, yFamilyPivot_card_above hw] at hle
     omega
 
-/-- **(8.2′), the forced pair.** Manuscript Lemma 8.2, order-free: the two `Δ`-neighbours of an
+/-- **(8.2′), the forced pair.** Manuscript Lemma 8.2 order-free, and since 2026-09-19 that is the
+WHOLE of Lemma 8.2: the printed lemma's intersection clause was demoted to a remark that day, nothing
+in the paper or the development having cited it. For the same conclusion in the manuscript's own
+corner names see `exceptionalPivot_symmDiff_eq_pair`. The two `Δ`-neighbours of an
 exceptional pivot are the other two members of its own degree class. In particular `deg_Δ(v) = 2`, so
 a vertex with `deg_Δ ≥ 4` is never exceptional, and the pair is determined by `d` and `v` alone —
 visibly so, since the right-hand side mentions neither `X` nor `Y`. -/
@@ -4835,6 +2901,60 @@ theorem exceptionalPivot_symmDiff_eq_degreeClass {d : V → ℕ} {X Y : Realizat
     exact hforced
 
 /-! ## 4. `(SB+)` -/
+
+/-- **Lemma 8.2's symmetric difference, in the manuscript's own names.** At an exceptional pivot the
+two neighborhoods of `v` differ in exactly `{a, b}`. Manuscript §8.2 prints
+`N_{G_0}(v) △ N_{G_1}(v) = {u_k, u_{k+1}}`, naming the two vertices, while
+`exceptionalPivot_symmDiff_eq_degreeClass` states the same set ORDER-FREE, as `v`'s degree class with
+`v` removed. Stated 2026-09-19: the correspondence audit classified Lemma 8.2 NO-DECLARATION on
+exactly that difference of vocabulary, nothing about it being unproved.
+
+⚠ This is only the symmetric-difference clause, which since 2026-09-19 is the WHOLE of the printed
+Lemma 8.2: the intersection `N_{G_0}(v) ∩ N_{G_1}(v) = {u_1, …, u_{k−1}}` was demoted to a remark in
+§8.2 that day, nothing in the paper or the development having cited it. The remark is not proved
+here and has no declaration. See `exceptionalPivot_symmDiff_eq_degreeClass` for the same demotion
+recorded on the order-free sibling. -/
+theorem exceptionalPivot_symmDiff_eq_pair {d : V → ℕ} {X Y : Realization d} {v : V}
+    {C₀ : Finset V} {c a b x : V}
+    (h : ExceptionalPivot d X Y v) (hfc : FourCorner d v C₀ c a b x) :
+    X.neighborFinset v ∆ Y.neighborFinset v = {a, b} := by
+  classical
+  have hmid := theorem_8_3_middle_degrees hfc
+  have hav : a ≠ v := hfc.ne_pivot.2.1
+  have hbv : b ≠ v := hfc.ne_pivot.2.2.1
+  have hclass := fourCorner_degreeClass_eq hfc
+  have hsplit : Finset.univ.filter (fun u => u ≠ v ∧ d u = d v) = {a, b} := by
+    ext u
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
+      Finset.mem_singleton]
+    constructor
+    · rintro ⟨huv, hdu⟩
+      have hu : u ∈ ({v, a, b} : Finset V) := by
+        rw [← hclass]
+        simp [hdu]
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hu
+      rcases hu with rfl | hu | hu
+      · exact absurd rfl huv
+      · exact Or.inl hu
+      · exact Or.inr hu
+    · rintro (rfl | rfl)
+      · exact ⟨hav, hmid.1⟩
+      · exact ⟨hbv, hmid.2⟩
+  rw [exceptionalPivot_symmDiff_eq_degreeClass h, hsplit]
+
+/-- **Corollary 8.4's containment, in the manuscript's own names.** Every yFamily pivot lies in
+`{v, a, b}`, the degree-`d v` class named by a four-corner configuration at `v`. Manuscript §8.2
+prints `H(d) ⊆ {v, a, b}`. `yFamilyPivot_same_degree` supplies the degree equality and
+`fourCorner_degreeClass_eq` names the class; this puts the two together in the form the manuscript
+states. -/
+theorem yFamilyPivot_mem_fourCorner {d : V → ℕ} {v w : V} {C₀ : Finset V} {c a b x : V}
+    (hv : YFamilyPivot d v) (hw : YFamilyPivot d w)
+    (hfc : FourCorner d v C₀ c a b x) :
+    w ∈ ({v, a, b} : Finset V) := by
+  classical
+  have hdeg : d w = d v := yFamilyPivot_same_degree hv hw
+  have hmem : w ∈ Finset.univ.filter (fun u => d u = d v) := by simp [hdeg]
+  rwa [fourCorner_degreeClass_eq hfc] at hmem
 
 /-- **The engine of `(SB+)`, worth stating separately because it is reusable.** Admissibility is
 constant on a degree class: an equal-degree transposition is an automorphism of the realization
@@ -5113,33 +3233,6 @@ private theorem edgeSupport_symmDiff_eq_support {d : V → ℕ} (G H : Realizati
     rw [← edgeDifferenceGraph_edgeFinset]
     simpa only [SimpleGraph.mem_edgeFinset, SimpleGraph.mem_edgeSet] using hvw
 
-private theorem three_le_edgeSupport_of_card_eq_two {E : Finset (Sym2 V)}
-    (hcard : E.card = 2) (hnondiag : ∀ e ∈ E, ¬ e.IsDiag) :
-    3 ≤ (edgeSupport E).card := by
-  classical
-  obtain ⟨e, f, hef, hE⟩ := Finset.card_eq_two.mp hcard
-  have he_nondiag : ¬ e.IsDiag := hnondiag e (by simp [hE])
-  have hf_nondiag : ¬ f.IsDiag := hnondiag f (by simp [hE])
-  have hecard : e.toFinset.card = 2 := Sym2.card_toFinset_of_not_isDiag e he_nondiag
-  have hfcard : f.toFinset.card = 2 := Sym2.card_toFinset_of_not_isDiag f hf_nondiag
-  have hsupp : edgeSupport E = e.toFinset ∪ f.toFinset := by
-    rw [hE]
-    ext v
-    simp [edgeSupport, Sym2.mem_toFinset]
-  rw [hsupp]
-  by_contra hlt
-  have hunion_le : (e.toFinset ∪ f.toFinset).card ≤ 2 := by omega
-  have heSub : e.toFinset ⊆ e.toFinset ∪ f.toFinset := Finset.subset_union_left
-  have hfSub : f.toFinset ⊆ e.toFinset ∪ f.toFinset := Finset.subset_union_right
-  have heEq : e.toFinset = e.toFinset ∪ f.toFinset :=
-    Finset.eq_of_subset_of_card_le heSub (by omega)
-  have hfEq : f.toFinset = e.toFinset ∪ f.toFinset :=
-    Finset.eq_of_subset_of_card_le hfSub (by omega)
-  apply hef
-  apply Sym2.ext
-  intro v
-  simpa only [Sym2.mem_toFinset] using
-    Finset.ext_iff.mp (heEq.trans hfEq.symm) v
 
 /-- **§6.2, the arithmetic of a triangle.** For a triangle `G, G₁, G₂` of the realization graph, put
 `Δᵢ = E(G) ∆ E(Gᵢ)`. All three pairs are 2-switch adjacent, so `|Δ₁| = |Δ₂| = |Δ₁ ∆ Δ₂| = 4`, and
@@ -5180,55 +3273,6 @@ theorem triangle_switches_share_two {d : V → ℕ} {G G₁ G₂ : Realization d
   change (A ∩ B).card = 2
   omega
 
-/-- **§6.2, the classification.** Every triangle of the realization graph has ground support of size
-four or five: four when the two shared edges are both present in `G` or both absent — the **rich**
-Types I and III — and five when one is present and one absent, Type II.
-
-Only the size claim is stated, because only it is used: §6.1 needs that a triangle support is never
-larger than five, and §6.3 needs that a rich one has exactly four vertices. -/
-theorem triangle_support_card_four_or_five {d : V → ℕ} {G G₁ G₂ : Realization d}
-    (h1 : (RealizationGraph d).Adj G G₁) (h2 : (RealizationGraph d).Adj G G₂)
-    (h12 : (RealizationGraph d).Adj G₁ G₂) :
-    (edgeSupport ((G.edgeFinset ∆ G₁.edgeFinset) ∪ (G.edgeFinset ∆ G₂.edgeFinset))).card = 4 ∨
-      (edgeSupport ((G.edgeFinset ∆ G₁.edgeFinset) ∪ (G.edgeFinset ∆ G₂.edgeFinset))).card = 5 := by
-  classical
-  let A := G.edgeFinset ∆ G₁.edgeFinset
-  let B := G.edgeFinset ∆ G₂.edgeFinset
-  have hshared : (A ∩ B).card = 2 := by
-    exact triangle_switches_share_two h1 h2 h12
-  have hASupport : (edgeSupport A).card = 4 := by
-    rw [show A = G.edgeFinset ∆ G₁.edgeFinset from rfl,
-      edgeSupport_symmDiff_eq_support]
-    exact (twoSwitchAdjacent_is_alternating_cycle h1).1
-  have hBSupport : (edgeSupport B).card = 4 := by
-    rw [show B = G.edgeFinset ∆ G₂.edgeFinset from rfl,
-      edgeSupport_symmDiff_eq_support]
-    exact (twoSwitchAdjacent_is_alternating_cycle h2).1
-  have hshared_nondiag : ∀ e ∈ A ∩ B, ¬ e.IsDiag := by
-    intro e he
-    have heA : e ∈ G.edgeFinset ∆ G₁.edgeFinset :=
-      (Finset.mem_inter.mp he).1
-    rcases Finset.mem_symmDiff.mp heA with heG | heG₁
-    · exact G.graph.not_isDiag_of_mem_edgeFinset heG.1
-    · exact G₁.graph.not_isDiag_of_mem_edgeFinset heG₁.1
-  have hsharedSupport : 3 ≤ (edgeSupport (A ∩ B)).card :=
-    three_le_edgeSupport_of_card_eq_two hshared hshared_nondiag
-  have hsupportSub : edgeSupport (A ∩ B) ⊆ edgeSupport A ∩ edgeSupport B := by
-    intro v hv
-    exact Finset.mem_inter.mpr
-      ⟨edgeSupport_mono Finset.inter_subset_left hv,
-        edgeSupport_mono Finset.inter_subset_right hv⟩
-  have hinterLower : 3 ≤ (edgeSupport A ∩ edgeSupport B).card := by
-    exact hsharedSupport.trans (Finset.card_le_card hsupportSub)
-  have hinterUpper : (edgeSupport A ∩ edgeSupport B).card ≤ 4 := by
-    have hle := Finset.card_le_card (Finset.inter_subset_left :
-      edgeSupport A ∩ edgeSupport B ⊆ edgeSupport A)
-    omega
-  have hunionCard := Finset.card_union_add_card_inter (edgeSupport A) (edgeSupport B)
-  rw [hASupport, hBSupport] at hunionCard
-  change (edgeSupport (A ∪ B)).card = 4 ∨ (edgeSupport (A ∪ B)).card = 5
-  rw [edgeSupport_union_eq]
-  omega
 
 private theorem realization_eq_of_edgeFinset_eq {d : V → ℕ} {G H : Realization d}
     (h : G.edgeFinset = H.edgeFinset) : G = H := by
@@ -5357,10 +3401,11 @@ theorem differenceSupport_card_ge_four {d : V → ℕ} {X Y : Realization d} (hX
   rw [edgeSupport_symmDiff_eq_support]
   exact hsuppGe
 
-/-- **A rich triangle**: a triangle of the realization graph whose ground support has four vertices.
-By the classification of §6.2 those are exactly the manuscript's Types I and III — both shared edges
-removed, or both added — and Type II is the five-vertex case. Defining richness by the support size
-rather than by the type avoids naming the types, which nothing below needs. -/
+/-- **A rich triangle**: a triangle whose ground support has four vertices.
+`rich_triangle_normal_form` identifies these with the matching and cycle quartets of printed
+§6.2, including the three matching (or complementary matching) restrictions. Conversely,
+`typeI_triangle_certificate` and `typeIII_triangle_certificate` construct the rich triangle
+from either induced quartet, with exactly that ground support. -/
 def IsRichTriangle (d : V → ℕ) (G G₁ G₂ : Realization d) : Prop :=
   (RealizationGraph d).Adj G G₁ ∧ (RealizationGraph d).Adj G G₂ ∧ (RealizationGraph d).Adj G₁ G₂ ∧
     (edgeSupport ((G.edgeFinset ∆ G₁.edgeFinset) ∪ (G.edgeFinset ∆ G₂.edgeFinset))).card = 4
@@ -5623,9 +3668,6 @@ private noncomputable def fourCodeOf {d : V → ℕ} (G : Realization d)
     (a b c e : V) : FourCode :=
   FourCode.ofFun fun i => decide (coreEdge a b c e i ∈ G.edgeFinset)
 
-private theorem decide_bne_eq_true_iff {p q : Prop} [Decidable p] [Decidable q] :
-    (decide p != decide q) = true ↔ (p ∧ ¬ q) ∨ (q ∧ ¬ p) := by
-  by_cases hp : p <;> by_cases hq : q <;> simp_all
 
 private theorem fourCode_ext {A B : FourCode} (h : ∀ i, A i = B i) : A = B := by
   cases A with
@@ -5681,7 +3723,7 @@ private theorem fourCode_distance_eq {d : V → ℕ} (A B : Realization d)
     simp only [Finset.mem_filter, Finset.mem_univ, true_and]
     fin_cases i <;>
       simp [fourCodeOf, FourCode.ofFun, FourCode.get, coreEdge,
-        decide_bne_eq_true_iff, Finset.mem_symmDiff]
+        Finset.mem_symmDiff]
     all_goals tauto
   apply Finset.card_bij (fun i _ => coreEdge a b c e i)
   · intro i hi
@@ -6495,32 +4537,8 @@ private theorem cycle_violates_core_forbidden {d : V → ℕ}
   rw [hsupp] at hj
   exact hjmiss hj
 
-private theorem typeII_violates_core_forbidden {d : V → ℕ}
-    (S : Finset V) (hforbid : CoreTriangleForbidden (d := d) S)
-    (A : Realization d) {x y z t u j : V} (hdist : FiveDistinct x y z t u)
-    (hxy : A.graph.Adj x y) (hzt : A.graph.Adj z t) (hzu : A.graph.Adj z u)
-    (hxz : ¬ A.graph.Adj x z) (hyt : ¬ A.graph.Adj y t)
-    (hyu : ¬ A.graph.Adj y u) (hjS : j ∈ S)
-    (hjmiss : j ∉ ({x, y, z, t, u} : Finset V)) : False := by
-  obtain ⟨B, C, hAB, hAC, hBC, hsupp⟩ :=
-    typeII_triangle_certificate A hdist hxy hzt hzu hxz hyt hyu
-  have hj := hforbid A B C hAB hAC hBC hjS
-  rw [hsupp] at hj
-  exact hjmiss hj
 
-private def TypeIIForbiddenData (G : SimpleGraph V) (S : Finset V)
-    (x y z t u j : V) : Prop :=
-  FiveDistinct x y z t u ∧ G.Adj x y ∧ G.Adj z t ∧ G.Adj z u ∧
-    ¬ G.Adj x z ∧ ¬ G.Adj y t ∧ ¬ G.Adj y u ∧
-    j ∈ S ∧ j ∉ ({x, y, z, t, u} : Finset V)
 
-private theorem typeII_data_violates_core_forbidden {d : V → ℕ}
-    (S : Finset V) (hforbid : CoreTriangleForbidden (d := d) S)
-    (G : Realization d) {x y z t u j : V}
-    (h : TypeIIForbiddenData G.graph S x y z t u j) : False := by
-  rcases h with ⟨hdist, hxy, hzt, hzu, hxz, hyt, hyu, hjS, hjmiss⟩
-  exact typeII_violates_core_forbidden S hforbid G hdist hxy hzt hzu hxz hyt hyu
-    hjS hjmiss
 
 private def OutsidePatternI (G : SimpleGraph V) (a b c e w : V) : Prop :=
   (¬ G.Adj w a ∧ ¬ G.Adj w b ∧ ¬ G.Adj w c ∧ ¬ G.Adj w e) ∨
@@ -6530,13 +4548,6 @@ private def OutsidePatternI (G : SimpleGraph V) (a b c e w : V) : Prop :=
   (G.Adj w a ∧ G.Adj w b ∧ ¬ G.Adj w c ∧ G.Adj w e) ∨
   (G.Adj w a ∧ G.Adj w b ∧ G.Adj w c ∧ ¬ G.Adj w e)
 
-private def OutsidePatternIII (G : SimpleGraph V) (a b c e w : V) : Prop :=
-  (¬ G.Adj w a ∧ ¬ G.Adj w b ∧ ¬ G.Adj w c ∧ ¬ G.Adj w e) ∨
-  (G.Adj w a ∧ G.Adj w b ∧ G.Adj w c ∧ G.Adj w e) ∨
-  (G.Adj w a ∧ ¬ G.Adj w b ∧ ¬ G.Adj w c ∧ ¬ G.Adj w e) ∨
-  (¬ G.Adj w a ∧ G.Adj w b ∧ ¬ G.Adj w c ∧ ¬ G.Adj w e) ∨
-  (¬ G.Adj w a ∧ ¬ G.Adj w b ∧ G.Adj w c ∧ ¬ G.Adj w e) ∨
-  (¬ G.Adj w a ∧ ¬ G.Adj w b ∧ ¬ G.Adj w c ∧ G.Adj w e)
 
 private def OutsideA (G : SimpleGraph V) (a b c e w : V) : Prop :=
   ¬ G.Adj w a ∧ ¬ G.Adj w b ∧ ¬ G.Adj w c ∧ ¬ G.Adj w e
@@ -6550,11 +4561,6 @@ private def OutsideZI (G : SimpleGraph V) (a b c e w : V) : Prop :=
   (G.Adj w a ∧ G.Adj w b ∧ ¬ G.Adj w c ∧ G.Adj w e) ∨
   (G.Adj w a ∧ G.Adj w b ∧ G.Adj w c ∧ ¬ G.Adj w e)
 
-private def OutsideZIII (G : SimpleGraph V) (a b c e w : V) : Prop :=
-  (G.Adj w a ∧ ¬ G.Adj w b ∧ ¬ G.Adj w c ∧ ¬ G.Adj w e) ∨
-  (¬ G.Adj w a ∧ G.Adj w b ∧ ¬ G.Adj w c ∧ ¬ G.Adj w e) ∨
-  (¬ G.Adj w a ∧ ¬ G.Adj w b ∧ G.Adj w c ∧ ¬ G.Adj w e) ∨
-  (¬ G.Adj w a ∧ ¬ G.Adj w b ∧ ¬ G.Adj w c ∧ G.Adj w e)
 
 attribute [local simp] ne_comm SimpleGraph.adj_comm
 
@@ -6614,400 +4620,13 @@ private theorem outside_pattern_I {d : V → ℕ} (S : Finset V)
     | (apply matching_violates_core_forbidden S hforbid G₂ (p := w) (q := e) (r := b) (t := c) (j := a) <;> simp_all [FourDistinct, InducesMatching, hS])
     | (apply matching_violates_core_forbidden S hforbid G₁ (p := w) (q := e) (r := a) (t := c) (j := b) <;> simp_all [FourDistinct, InducesMatching, hS])
 
-set_option maxHeartbeats 2000000 in
-set_option maxRecDepth 5000 in
-private theorem outside_pattern_III {d : V → ℕ} (S : Finset V)
-    (hforbid : CoreTriangleForbidden (d := d) S)
-    (G G₁ G₂ : Realization d) {a b c e w : V}
-    (hdist : FourDistinct a b c e) (hS : S = {a, b, c, e})
-    (hwS : w ∉ S)
-    (hG : InducesFourCycle G.graph a b c e)
-    (hG₁ : InducesFourCycle G₁.graph a c b e)
-    (hG₂ : InducesFourCycle G₂.graph a e b c)
-    (heq₁ : ∀ x ∈ S, G.graph.Adj w x ↔ G₁.graph.Adj w x)
-    (heq₂ : ∀ x ∈ S, G.graph.Adj w x ↔ G₂.graph.Adj w x) :
-    OutsidePatternIII G.graph a b c e w := by
-  have hwaS : w ≠ a := by
-    intro h
-    subst w
-    exact hwS (by simp [hS])
-  have hwbS : w ≠ b := by
-    intro h
-    subst w
-    exact hwS (by simp [hS])
-  have hwcS : w ≠ c := by
-    intro h
-    subst w
-    exact hwS (by simp [hS])
-  have hweS : w ≠ e := by
-    intro h
-    subst w
-    exact hwS (by simp [hS])
-  have h₁a := heq₁ a (by simp [hS])
-  have h₁b := heq₁ b (by simp [hS])
-  have h₁c := heq₁ c (by simp [hS])
-  have h₁e := heq₁ e (by simp [hS])
-  have h₂a := heq₂ a (by simp [hS])
-  have h₂b := heq₂ b (by simp [hS])
-  have h₂c := heq₂ c (by simp [hS])
-  have h₂e := heq₂ e (by simp [hS])
-  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-  by_cases hwa : G.graph.Adj w a <;>
-    by_cases hwb : G.graph.Adj w b <;>
-    by_cases hwc : G.graph.Adj w c <;>
-    by_cases hwe : G.graph.Adj w e <;>
-    simp only [OutsidePatternIII, hwa, hwb, hwc, hwe, not_true_eq_false,
-      not_false_eq_true, and_self, and_true, true_and, false_and, and_false,
-      or_false, false_or, true_or, or_true]
-  all_goals
-    solve
-    | (apply cycle_violates_core_forbidden S hforbid G (p := w) (q := e) (r := a) (t := b) (j := c) <;> simp_all [FourDistinct, InducesFourCycle, hS])
-    | (apply cycle_violates_core_forbidden S hforbid G₁ (p := w) (q := e) (r := a) (t := c) (j := b) <;> simp_all [FourDistinct, InducesFourCycle, hS])
-    | (apply cycle_violates_core_forbidden S hforbid G₂ (p := w) (q := e) (r := b) (t := c) (j := a) <;> simp_all [FourDistinct, InducesFourCycle, hS])
-    | (apply cycle_violates_core_forbidden S hforbid G₂ (p := w) (q := c) (r := a) (t := e) (j := b) <;> simp_all [FourDistinct, InducesFourCycle, hS])
-    | (apply cycle_violates_core_forbidden S hforbid G₁ (p := w) (q := c) (r := b) (t := e) (j := a) <;> simp_all [FourDistinct, InducesFourCycle, hS])
-    | (apply cycle_violates_core_forbidden S hforbid G (p := w) (q := c) (r := a) (t := b) (j := e) <;> simp_all [FourDistinct, InducesFourCycle, hS])
-    | (apply cycle_violates_core_forbidden S hforbid G (p := w) (q := b) (r := c) (t := e) (j := a) <;> simp_all [FourDistinct, InducesFourCycle, hS])
-    | (apply cycle_violates_core_forbidden S hforbid G (p := w) (q := a) (r := c) (t := e) (j := b) <;> simp_all [FourDistinct, InducesFourCycle, hS])
 
-private theorem outside_status_I {d : V → ℕ} (S : Finset V)
-    (hforbid : CoreTriangleForbidden (d := d) S) (G : Realization d)
-    {a b c e : V} (hdist : FourDistinct a b c e) (hS : S = {a, b, c, e})
-    (hG : InducesMatching G.graph a b c e) :
-    (∀ u v, u ∉ S → v ∉ S → u ≠ v →
-      OutsideA G.graph a b c e u → OutsideA G.graph a b c e v →
-      ¬ G.graph.Adj u v) ∧
-    (∀ u v, u ∉ S → v ∉ S → u ≠ v →
-      OutsideB G.graph a b c e u → OutsideB G.graph a b c e v →
-      G.graph.Adj u v) ∧
-    (∀ u v, u ∉ S → v ∉ S → u ≠ v →
-      OutsideA G.graph a b c e u → OutsideZI G.graph a b c e v →
-      ¬ G.graph.Adj u v) ∧
-    (∀ u v, u ∉ S → v ∉ S → u ≠ v →
-      OutsideB G.graph a b c e u → OutsideZI G.graph a b c e v →
-      G.graph.Adj u v) := by
-  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro u v huS hvS huv huA hvA huvEdge
-    exact matching_violates_core_forbidden S hforbid G
-      (p := a) (q := b) (r := u) (t := v) (j := c)
-      (by simp_all [FourDistinct, OutsideA]) (by simp_all [InducesMatching, OutsideA])
-      (by simp [hS]) (by simp_all)
-  · intro u v huS hvS huv huB hvB
-    by_contra huvEdge
-    exact typeII_violates_core_forbidden S hforbid G
-      (x := u) (y := b) (z := v) (t := c) (u := e) (j := a)
-      (by simp_all [FiveDistinct, OutsideB])
-      (by simp_all [OutsideB]) (by simp_all [OutsideB]) (by simp_all [OutsideB])
-      huvEdge (by simp_all [InducesMatching, OutsideB])
-      (by simp_all [InducesMatching, OutsideB]) (by simp [hS]) (by simp_all)
-  · intro u v huS hvS huv huA hvZ huvEdge
-    rcases hvZ with hvZ | hvZ | hvZ | hvZ
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := a) (y := b) (z := v) (t := c) (u := u) (j := e)
-        (by simp_all [FiveDistinct, OutsideA])
-        (by simp_all [InducesMatching]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp_all [OutsideA]) (by simp_all [InducesMatching])
-        (by simp_all [OutsideA]) (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := b) (y := a) (z := v) (t := c) (u := u) (j := e)
-        (by simp_all [FiveDistinct, OutsideA])
-        (by simp_all [InducesMatching]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp_all [OutsideA]) (by simp_all [InducesMatching])
-        (by simp_all [OutsideA]) (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := c) (y := e) (z := v) (t := a) (u := u) (j := b)
-        (by simp_all [FiveDistinct, OutsideA])
-        (by simp_all [InducesMatching]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp_all [OutsideA]) (by simp_all [InducesMatching])
-        (by simp_all [OutsideA]) (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := e) (y := c) (z := v) (t := a) (u := u) (j := b)
-        (by simp_all [FiveDistinct, OutsideA])
-        (by simp_all [InducesMatching]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp_all [OutsideA]) (by simp_all [InducesMatching])
-        (by simp_all [OutsideA]) (by simp [hS]) (by simp_all)
-  · intro u v huS hvS huv huB hvZ
-    by_contra huvEdge
-    rcases hvZ with hvZ | hvZ | hvZ | hvZ
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := u) (y := b) (z := v) (t := c) (u := e) (j := a)
-        (by simp_all [FiveDistinct, OutsideB])
-        (by simp_all [OutsideB]) (by simp_all) (by simp_all)
-        huvEdge (by simp_all [InducesMatching]) (by simp_all [InducesMatching])
-        (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := u) (y := b) (z := v) (t := c) (u := e) (j := a)
-        (by simp_all [FiveDistinct, OutsideB])
-        (by simp_all [OutsideB]) (by simp_all) (by simp_all)
-        huvEdge (by simp_all [InducesMatching]) (by simp_all [InducesMatching])
-        (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := b) (y := v) (z := e) (t := c) (u := u) (j := a)
-        (by simp_all [FiveDistinct, OutsideB])
-        (by simp_all) (by simp_all [InducesMatching]) (by simp_all [OutsideB])
-        (by simp_all [InducesMatching]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := a) (y := v) (z := c) (t := e) (u := u) (j := b)
-        (by simp_all [FiveDistinct, OutsideB])
-        (by simp_all) (by simp_all [InducesMatching]) (by simp_all [OutsideB])
-        (by simp_all [InducesMatching]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp [hS]) (by simp_all)
 
-private theorem outside_status_III {d : V → ℕ} (S : Finset V)
-    (hforbid : CoreTriangleForbidden (d := d) S) (G : Realization d)
-    {a b c e : V} (hdist : FourDistinct a b c e) (hS : S = {a, b, c, e})
-    (hG : InducesFourCycle G.graph a b c e) :
-    (∀ u v, u ∉ S → v ∉ S → u ≠ v →
-      OutsideA G.graph a b c e u → OutsideA G.graph a b c e v →
-      ¬ G.graph.Adj u v) ∧
-    (∀ u v, u ∉ S → v ∉ S → u ≠ v →
-      OutsideB G.graph a b c e u → OutsideB G.graph a b c e v →
-      G.graph.Adj u v) ∧
-    (∀ u v, u ∉ S → v ∉ S → u ≠ v →
-      OutsideA G.graph a b c e u → OutsideZIII G.graph a b c e v →
-      ¬ G.graph.Adj u v) ∧
-    (∀ u v, u ∉ S → v ∉ S → u ≠ v →
-      OutsideB G.graph a b c e u → OutsideZIII G.graph a b c e v →
-      G.graph.Adj u v) := by
-  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · intro u v huS hvS huv huA hvA huvEdge
-    exact matching_violates_core_forbidden S hforbid G
-      (p := b) (q := c) (r := u) (t := v) (j := a)
-      (by simp_all [FourDistinct, OutsideA])
-      (by simp_all [InducesFourCycle, InducesMatching, OutsideA])
-      (by simp [hS]) (by simp_all)
-  · intro u v huS hvS huv huB hvB
-    by_contra huvEdge
-    exact cycle_violates_core_forbidden S hforbid G
-      (p := u) (q := v) (r := a) (t := b) (j := c)
-      (by simp_all [FourDistinct, OutsideB])
-      (by simp_all [InducesFourCycle, OutsideB])
-      (by simp [hS]) (by simp_all)
-  · intro u v huS hvS huv huA hvZ huvEdge
-    rcases hvZ with hvZ | hvZ | hvZ | hvZ
-    · exact matching_violates_core_forbidden S hforbid G
-        (p := b) (q := c) (r := u) (t := v) (j := a)
-        (by simp_all [FourDistinct, OutsideA])
-        (by simp_all [InducesFourCycle, InducesMatching, OutsideA])
-        (by simp [hS]) (by simp_all)
-    · exact matching_violates_core_forbidden S hforbid G
-        (p := a) (q := c) (r := u) (t := v) (j := b)
-        (by simp_all [FourDistinct, OutsideA])
-        (by simp_all [InducesFourCycle, InducesMatching, OutsideA])
-        (by simp [hS]) (by simp_all)
-    · exact matching_violates_core_forbidden S hforbid G
-        (p := a) (q := e) (r := u) (t := v) (j := b)
-        (by simp_all [FourDistinct, OutsideA])
-        (by simp_all [InducesFourCycle, InducesMatching, OutsideA])
-        (by simp [hS]) (by simp_all)
-    · exact matching_violates_core_forbidden S hforbid G
-        (p := a) (q := c) (r := u) (t := v) (j := b)
-        (by simp_all [FourDistinct, OutsideA])
-        (by simp_all [InducesFourCycle, InducesMatching, OutsideA])
-        (by simp [hS]) (by simp_all)
-  · intro u v huS hvS huv huB hvZ
-    by_contra huvEdge
-    rcases hvZ with hvZ | hvZ | hvZ | hvZ
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := a) (y := v) (z := b) (t := c) (u := u) (j := e)
-        (by simp_all [FiveDistinct, OutsideB])
-        (by simp_all) (by simp_all [InducesFourCycle]) (by simp_all [OutsideB])
-        (by simp_all [InducesFourCycle]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := b) (y := v) (z := a) (t := c) (u := u) (j := e)
-        (by simp_all [FiveDistinct, OutsideB])
-        (by simp_all) (by simp_all [InducesFourCycle]) (by simp_all [OutsideB])
-        (by simp_all [InducesFourCycle]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := c) (y := v) (z := e) (t := a) (u := u) (j := b)
-        (by simp_all [FiveDistinct, OutsideB])
-        (by simp_all) (by simp_all [InducesFourCycle]) (by simp_all [OutsideB])
-        (by simp_all [InducesFourCycle]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp [hS]) (by simp_all)
-    · exact typeII_violates_core_forbidden S hforbid G
-        (x := e) (y := v) (z := c) (t := a) (u := u) (j := b)
-        (by simp_all [FiveDistinct, OutsideB])
-        (by simp_all) (by simp_all [InducesFourCycle]) (by simp_all [OutsideB])
-        (by simp_all [InducesFourCycle]) (by simp_all)
-        (by simpa only [SimpleGraph.adj_comm] using huvEdge)
-        (by simp [hS]) (by simp_all)
 
-set_option maxHeartbeats 2000000 in
-private theorem outside_ZI_unique {d : V → ℕ} (S : Finset V)
-    (hforbid : CoreTriangleForbidden (d := d) S) (G : Realization d)
-    {a b c e : V} (hdist : FourDistinct a b c e) (hS : S = {a, b, c, e})
-    (hG : InducesMatching G.graph a b c e) :
-    ∀ u v, u ∉ S → v ∉ S → OutsideZI G.graph a b c e u →
-      OutsideZI G.graph a b c e v → u = v := by
-  intro u v huS hvS huZ hvZ
-  by_contra huv
-  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-  rcases huZ with huZ | huZ | huZ | huZ <;>
-    rcases hvZ with hvZ | hvZ | hvZ | hvZ <;>
-    by_cases huvEdge : G.graph.Adj u v
-  all_goals
-    solve
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := b) (y := a) (z := c) (t := u) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := b) (z := v) (t := c) (u := e) (j := a); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := b) (z := u) (t := c) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := v) (z := e) (t := c) (u := u) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := c) (z := a) (t := b) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := v) (z := c) (t := e) (u := u) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := e) (z := a) (t := b) (u := v) (j := c); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := a) (z := v) (t := c) (u := e) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := b) (z := v) (t := c) (u := u) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := b) (z := c) (t := u) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := c) (z := b) (t := a) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := e) (z := b) (t := a) (u := v) (j := c); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := u) (z := e) (t := c) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := a) (z := c) (t := e) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := b) (z := c) (t := e) (u := v) (j := a); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := e) (y := c) (z := a) (t := u) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := e) (z := v) (t := a) (u := b) (j := c); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := c) (y := e) (z := u) (t := a) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := u) (z := c) (t := e) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := a) (z := e) (t := c) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := b) (z := e) (t := c) (u := v) (j := a); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := c) (z := v) (t := a) (u := b) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := c) (y := e) (z := v) (t := a) (u := u) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := c) (y := e) (z := a) (t := u) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesMatching, hS])
 
-set_option maxHeartbeats 2000000 in
-private theorem outside_ZIII_unique {d : V → ℕ} (S : Finset V)
-    (hforbid : CoreTriangleForbidden (d := d) S) (G : Realization d)
-    {a b c e : V} (hdist : FourDistinct a b c e) (hS : S = {a, b, c, e})
-    (hG : InducesFourCycle G.graph a b c e) :
-    ∀ u v, u ∉ S → v ∉ S → OutsideZIII G.graph a b c e u →
-      OutsideZIII G.graph a b c e v → u = v := by
-  intro u v huS hvS huZ hvZ
-  by_contra huv
-  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-  rcases huZ with huZ | huZ | huZ | huZ <;>
-    rcases hvZ with hvZ | hvZ | hvZ | hvZ <;>
-    by_cases huvEdge : G.graph.Adj u v
-  all_goals
-    solve
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := b) (y := c) (z := a) (t := u) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := u) (z := b) (t := c) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := v) (z := b) (t := c) (u := e) (j := a); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := a) (z := c) (t := b) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := e) (z := v) (t := c) (u := u) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := a) (z := e) (t := b) (u := v) (j := c); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := c) (z := v) (t := e) (u := u) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := v) (z := b) (t := c) (u := u) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := v) (z := a) (t := c) (u := e) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := c) (z := b) (t := u) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := b) (z := c) (t := a) (u := v) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := b) (z := e) (t := a) (u := v) (j := c); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := c) (z := a) (t := e) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := e) (z := u) (t := c) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := c) (z := b) (t := e) (u := v) (j := a); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := e) (y := a) (z := c) (t := u) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := c) (y := u) (z := e) (t := a) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := v) (z := e) (t := a) (u := b) (j := c); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := e) (z := a) (t := c) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := a) (y := c) (z := u) (t := e) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := e) (z := b) (t := c) (u := v) (j := a); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := c) (y := v) (z := e) (t := a) (u := u) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := u) (y := v) (z := c) (t := a) (u := b) (j := e); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
-    | (apply typeII_data_violates_core_forbidden S hforbid G (x := c) (y := a) (z := e) (t := u) (u := v) (j := b); simp_all [TypeIIForbiddenData, FiveDistinct, InducesFourCycle, hS])
 
 attribute [-simp] ne_comm SimpleGraph.adj_comm
 
-private theorem outside_partition_decomposes_or_all_Z {d : V → ℕ}
-    (G : Realization d) (S : Finset V) (P Q Z : V → Prop)
-    (hSnonempty : S.Nonempty)
-    (hpartition : ∀ w, w ∉ S → P w ∨ Q w ∨ Z w)
-    (hPcore : ∀ w, w ∉ S → P w → ∀ x ∈ S, ¬ G.graph.Adj w x)
-    (hQcore : ∀ w, w ∉ S → Q w → ∀ x ∈ S, G.graph.Adj w x)
-    (hPP : ∀ u v, u ∉ S → v ∉ S → u ≠ v → P u → P v →
-      ¬ G.graph.Adj u v)
-    (hQQ : ∀ u v, u ∉ S → v ∉ S → u ≠ v → Q u → Q v →
-      G.graph.Adj u v)
-    (hPZ : ∀ u v, u ∉ S → v ∉ S → u ≠ v → P u → Z v →
-      ¬ G.graph.Adj u v)
-    (hQZ : ∀ u v, u ∉ S → v ∉ S → u ≠ v → Q u → Z v →
-      G.graph.Adj u v) :
-    TyshkevichDecomposable d ∨ ∀ w, w ∉ S → Z w := by
-  classical
-  let PF : Finset V := Finset.univ.filter fun w => w ∉ S ∧ P w
-  let QF : Finset V := Finset.univ.filter fun w => w ∉ S ∧ Q w
-  by_cases hPQ : (PF ∪ QF).Nonempty
-  · left
-    let C : Finset V := (PF ∪ QF)ᶜ
-    refine ⟨G, QF, C, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · obtain ⟨x, hxS⟩ := hSnonempty
-      refine ⟨x, ?_⟩
-      simp only [C, Finset.mem_compl, Finset.mem_union, PF, QF,
-        Finset.mem_filter, Finset.mem_univ, true_and, not_or]
-      exact ⟨fun h => h.1 hxS, fun h => h.1 hxS⟩
-    · simpa [C] using hPQ
-    · intro q hq
-      simp only [C, compl_compl, Finset.mem_union]
-      exact Or.inr hq
-    · intro u hu v hv huv
-      simp [QF] at hu hv
-      exact hQQ u v hu.1 hv.1 huv hu.2 hv.2
-    · intro u hu v hv
-      simp [C, QF] at hu hv
-      have huP : u ∈ PF := by
-        rcases hu.1 with huP | huQ
-        · exact huP
-        · exact False.elim ((hu.2 huQ.1) huQ.2)
-      have hvP : v ∈ PF := by
-        rcases hv.1 with hvP | hvQ
-        · exact hvP
-        · exact False.elim ((hv.2 hvQ.1) hvQ.2)
-      simp [PF] at huP hvP
-      by_cases huv : u = v
-      · subst v
-        exact G.graph.irrefl
-      · exact hPP u v huP.1 hvP.1 huv huP.2 hvP.2
-    · intro q hq x hx
-      simp [QF] at hq
-      have hxnot : x ∉ PF ∪ QF := by simpa [C] using hx
-      by_cases hxS : x ∈ S
-      · exact hQcore q hq.1 hq.2 x hxS
-      · rcases hpartition x hxS with hxP | hxQ | hxZ
-        · exact False.elim (hxnot (Finset.mem_union_left _ (by simp [PF, hxS, hxP])))
-        · exact False.elim (hxnot (Finset.mem_union_right _ (by simp [QF, hxS, hxQ])))
-        · exact hQZ q x hq.1 hxS (fun h => hxnot
-              (Finset.mem_union_right _ (by simpa [QF, h] using hq))) hq.2 hxZ
-    · intro p hp x hx
-      simp [C, QF] at hp
-      have hpP : p ∈ PF := by
-        rcases hp.1 with hpP | hpQ
-        · exact hpP
-        · exact False.elim ((hp.2 hpQ.1) hpQ.2)
-      simp [PF] at hpP
-      have hxnot : x ∉ PF ∪ QF := by simpa [C] using hx
-      by_cases hxS : x ∈ S
-      · exact hPcore p hpP.1 hpP.2 x hxS
-      · rcases hpartition x hxS with hxP | hxQ | hxZ
-        · exact False.elim (hxnot (Finset.mem_union_left _ (by simp [PF, hxS, hxP])))
-        · exact False.elim (hxnot (Finset.mem_union_right _ (by simp [QF, hxS, hxQ])))
-        · exact hPZ p x hpP.1 hxS (fun h => hxnot
-              (Finset.mem_union_left _ (by simpa [PF, h] using hpP))) hpP.2 hxZ
-  · right
-    intro w hwS
-    rcases hpartition w hwS with hwP | hwQ | hwZ
-    · exact False.elim (hPQ ⟨w, Finset.mem_union_left _ (by simp [PF, hwS, hwP])⟩)
-    · exact False.elim (hPQ ⟨w, Finset.mem_union_right _ (by simp [QF, hwS, hwQ])⟩)
-    · exact hwZ
 
 private theorem lone_ZI_violates_core_forbidden {d : V → ℕ}
     (S : Finset V) (hforbid : CoreTriangleForbidden (d := d) S)
@@ -7078,92 +4697,12 @@ private theorem lone_ZI_violates_core_forbidden {d : V → ℕ}
       ⟨hza.symm, hab, hac, hzb, hzc, hbc⟩ hcycle
       (by simp [hS]) (by simp_all [ne_comm])
 
-private theorem lone_ZIII_violates_core_forbidden {d : V → ℕ}
-    (S : Finset V) (hforbid : CoreTriangleForbidden (d := d) S)
-    (G : Realization d) {a b c e z : V} (hdist : FourDistinct a b c e)
-    (hS : S = {a, b, c, e}) (hzS : z ∉ S)
-    (hG : InducesFourCycle G.graph a b c e)
-    (hz : OutsideZIII G.graph a b c e z) : False := by
-  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-  rcases hG with ⟨hAB, hCE, hAC, hAE, hBC, hBE⟩
-  have hza : z ≠ a := by intro h; subst z; exact hzS (by simp [hS])
-  have hzb : z ≠ b := by intro h; subst z; exact hzS (by simp [hS])
-  have hzc : z ≠ c := by intro h; subst z; exact hzS (by simp [hS])
-  have hze : z ≠ e := by intro h; subst z; exact hzS (by simp [hS])
-  have haz : a ≠ z := hza.symm
-  have hbz : b ≠ z := hzb.symm
-  have hcz : c ≠ z := hzc.symm
-  have hez : e ≠ z := hze.symm
-  rcases hz with hz | hz | hz | hz
-  · have hza' : G.graph.Adj a z := hz.1.symm
-    have hzb' : ¬ G.graph.Adj b z := fun h => hz.2.1 h.symm
-    have hzc' : ¬ G.graph.Adj c z := fun h => hz.2.2.1 h.symm
-    have hze' : ¬ G.graph.Adj e z := fun h => hz.2.2.2 h.symm
-    let H := quotientSwitchRealization G hz.1.symm hAB hBE.symm
-        (fun h => hz.2.2.2 h.symm) hab.symm hza hzb hae.symm hze.symm
-    have hmatch : InducesMatching H.graph b c e z := by
-      change InducesMatching (quotientSwitchGraph G.graph a z b e) b c e z
-      simp_all [InducesMatching, quotientSwitchGraph, transferGraph,
-        ne_comm, SimpleGraph.adj_comm]
-    exact matching_violates_core_forbidden S hforbid H
-      (p := b) (q := c) (r := e) (t := z) (j := a)
-      ⟨hbc, hbe, hzb.symm, hce, hzc.symm, hze.symm⟩ hmatch
-      (by simp [hS]) (by simp_all [ne_comm])
-  · have hza' : ¬ G.graph.Adj a z := fun h => hz.1 h.symm
-    have hzb' : G.graph.Adj b z := hz.2.1.symm
-    have hzc' : ¬ G.graph.Adj c z := fun h => hz.2.2.1 h.symm
-    have hze' : ¬ G.graph.Adj e z := fun h => hz.2.2.2 h.symm
-    let H := quotientSwitchRealization G hz.2.1.symm (fun h => hAB h.symm)
-        hAE.symm (fun h => hz.2.2.2 h.symm) hab hzb hza hbe.symm hze.symm
-    have hmatch : InducesMatching H.graph a c e z := by
-      change InducesMatching (quotientSwitchGraph G.graph b z a e) a c e z
-      simp_all [InducesMatching, quotientSwitchGraph, transferGraph,
-        ne_comm, SimpleGraph.adj_comm]
-    exact matching_violates_core_forbidden S hforbid H
-      (p := a) (q := c) (r := e) (t := z) (j := b)
-      ⟨hac, hae, hza.symm, hce, hzc.symm, hze.symm⟩ hmatch
-      (by simp [hS]) (by simp_all [ne_comm])
-  · have hza' : ¬ G.graph.Adj a z := fun h => hz.1 h.symm
-    have hzb' : ¬ G.graph.Adj b z := fun h => hz.2.1 h.symm
-    have hzc' : G.graph.Adj c z := hz.2.2.1.symm
-    have hze' : ¬ G.graph.Adj e z := fun h => hz.2.2.2 h.symm
-    let H := quotientSwitchRealization G hz.2.2.1.symm hCE hAE
-        (fun h => hz.1 h.symm) hce.symm hzc hze hac hza.symm
-    have hmatch : InducesMatching H.graph a z b e := by
-      change InducesMatching (quotientSwitchGraph G.graph c z e a) a z b e
-      simp_all [InducesMatching, quotientSwitchGraph, transferGraph,
-        ne_comm, SimpleGraph.adj_comm]
-    exact matching_violates_core_forbidden S hforbid H
-      (p := a) (q := z) (r := b) (t := e) (j := c)
-      ⟨hza.symm, hab, hae, hzb, hze, hbe⟩ hmatch
-      (by simp [hS]) (by simp_all [ne_comm])
-  · have hza' : ¬ G.graph.Adj a z := fun h => hz.1 h.symm
-    have hzb' : ¬ G.graph.Adj b z := fun h => hz.2.1 h.symm
-    have hzc' : ¬ G.graph.Adj c z := fun h => hz.2.2.1 h.symm
-    have hze' : G.graph.Adj e z := hz.2.2.2.symm
-    let H := quotientSwitchRealization G hz.2.2.2.symm (fun h => hCE h.symm)
-        hAC (fun h => hz.1 h.symm) hce hze hzc hae hza.symm
-    have hmatch : InducesMatching H.graph a z b c := by
-      change InducesMatching (quotientSwitchGraph G.graph e z c a) a z b c
-      simp_all [InducesMatching, quotientSwitchGraph, transferGraph,
-        ne_comm, SimpleGraph.adj_comm]
-    exact matching_violates_core_forbidden S hforbid H
-      (p := a) (q := z) (r := b) (t := c) (j := e)
-      ⟨hza.symm, hab, hac, hzb, hzc, hbc⟩ hmatch
-      (by simp [hS]) (by simp_all [ne_comm])
 
 private theorem fourCode_degree_one_classifier :
     ∀ A : FourCode, fourCodeDegree A = fourCodeDegree matchingCode₀ →
       A = matchingCode₀ ∨ A = matchingCode₁ ∨ A = matchingCode₂ := by
   decide
 
-private theorem fourCode_degree_two_classifier :
-    ∀ A : FourCode,
-      fourCodeDegree A = fourCodeDegree (codeComplement matchingCode₀) →
-      A = codeComplement matchingCode₀ ∨
-        A = codeComplement matchingCode₁ ∨
-        A = codeComplement matchingCode₂ := by
-  decide
 
 private theorem realization_eq_of_fourCode_eq {d : V → ℕ}
     (A B : Realization d) {a b c e : V} (hdist : FourDistinct a b c e)
@@ -7218,238 +4757,7 @@ private theorem no_outside_matching_violates_notK3 {d : V → ℕ}
       exact Or.inr (Or.inr
         (realization_eq_of_fourCode_eq H G₂ hdist hall (hH.trans hG₂code.symm)))
 
-private theorem no_outside_cycle_violates_notK3 {d : V → ℕ}
-    (hnotK3 : NotK3Base d) (G G₁ G₂ : Realization d)
-    {a b c e : V} (hdist : FourDistinct a b c e)
-    (hall : ∀ v : V, v ∈ ({a, b, c, e} : Finset V))
-    (h01 : (RealizationGraph d).Adj G G₁)
-    (h02 : (RealizationGraph d).Adj G G₂)
-    (h12 : (RealizationGraph d).Adj G₁ G₂)
-    (hG : InducesFourCycle G.graph a b c e)
-    (hG₁ : InducesFourCycle G₁.graph a c b e)
-    (hG₂ : InducesFourCycle G₂.graph a e b c) : False := by
-  apply hnotK3
-  refine ⟨G, G₁, G₂, ?_, ?_, ?_, ?_⟩
-  · intro h
-    subst G₁
-    simpa using h01
-  · intro h
-    subst G₂
-    simpa using h12
-  · intro h
-    subst G₂
-    simpa using h02
-  · intro H
-    have hsub : edgeSupport (H.edgeFinset ∆ G.edgeFinset) ⊆ {a, b, c, e} := by
-      intro v _
-      exact hall v
-    have hdeg := fourCodeDegree_eq_of_support_subset H G hdist hsub
-    have hGcode := (fourCode_cycle₀_iff G a b c e).mpr hG
-    have hHdeg : fourCodeDegree (fourCodeOf H a b c e) =
-        fourCodeDegree (codeComplement matchingCode₀) :=
-      hdeg.trans (congrArg fourCodeDegree hGcode)
-    rcases fourCode_degree_two_classifier _ hHdeg with hH | hH | hH
-    · exact Or.inl (realization_eq_of_fourCode_eq H G hdist hall (hH.trans hGcode.symm))
-    · have hG₁code := (fourCode_cycle₁_iff G₁ a b c e).mpr hG₁
-      exact Or.inr (Or.inl
-        (realization_eq_of_fourCode_eq H G₁ hdist hall (hH.trans hG₁code.symm)))
-    · have hG₂code := (fourCode_cycle₂_iff G₂ a b c e).mpr hG₂
-      exact Or.inr (Or.inr
-        (realization_eq_of_fourCode_eq H G₂ hdist hall (hH.trans hG₂code.symm)))
-/-- **§6.3, the rich four-core lemma, in the form §6 consumes it.** On the main line a pair that
-fails the separator-buffer conclusion has no rich triangle whose support contains its difference
-support.
-
-The manuscript's route: `D` is then exactly that four-vertex support, and every outside vertex `w`
-has `N_D(w)` empty, all of `D`, or `D` minus one element — the types `A`, `B`, `Z_j`, the other sizes
-each creating a forbidden `2K₂` or `C₄` in one of the three matchings. The permitted-status table
-then makes the `A`s independent, the `B`s a clique, each anticomplete or complete to `D` and to the
-at most one `Z`, so a nonempty `A ∪ B` exhibits a nontrivial Tyshkevich composition — contradicting
-`MainLine.indecomposable`. A lone `Z` is removed by an explicit switch. With no outside vertex the
-sequence is `(1,1,1,1)` or `(2,2,2,2)` and `G(d) = K₃`, which `MainLine.notK3` excludes.
-
-**Verified before being stated**, `compute/sec63_table_check_2026_08_18.py`: through ground order 7,
-612 outside vertices at rich failures, every one of type `A`, `B` or `Z_j`, and `D` equal to the rich
-support in every case, 0 failures. And under the real hypotheses — active and Tyshkevich-
-indecomposable — over 169 such sequences there are **exactly six** rich failures, all at order four,
-all the `K₃` base case, with nothing new at orders 5, 6 or 7.
-
-⚠ A first version of that check imposed neither hypothesis and reported 84 rich failures carrying an
-outside vertex, which reads as a refutation of this lemma. It is not: the lemma is about main-line
-sequences. **A check that omits the hypotheses of the theorem it tests produces a number that looks
-like a counterexample**, and this is the second time today that shape appeared. -/
-theorem no_rich_failure_of_mainLine {d : V → ℕ} (hd : MainLine d) {X Y : Realization d}
-    (hXY : X ≠ Y)
-    (hfail : ∀ v : V, v ∈ edgeSupport (X.edgeFinset ∆ Y.edgeFinset) →
-      ¬ HasNonBipartiteFibre d v)
-    {G G₁ G₂ : Realization d} (hrich : IsRichTriangle d G G₁ G₂)
-    (hsub : edgeSupport (X.edgeFinset ∆ Y.edgeFinset) ⊆
-      edgeSupport ((G.edgeFinset ∆ G₁.edgeFinset) ∪ (G.edgeFinset ∆ G₂.edgeFinset))) :
-    False := by
-  classical
-  have h01 := hrich.1
-  have h02 := hrich.2.1
-  have h12 := hrich.2.2.1
-  obtain ⟨a, b, c, e, hdist, hsupport, hform⟩ := rich_triangle_normal_form hrich
-  let S : Finset V := {a, b, c, e}
-  have hScore : S.card = 4 := by
-    rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-    rw [Finset.card_eq_four]
-    exact ⟨a, b, c, e, hab, hac, hae, hbc, hbe, hce, rfl⟩
-  have hDsub : edgeSupport (X.edgeFinset ∆ Y.edgeFinset) ⊆ S := by
-    simpa [S, hsupport] using hsub
-  have hDlower := differenceSupport_card_ge_four hXY
-  have hDeq : edgeSupport (X.edgeFinset ∆ Y.edgeFinset) = S :=
-    Finset.eq_of_subset_of_card_le hDsub (by omega)
-  have hforbid : CoreTriangleForbidden (d := d) S := by
-    intro A B C hAB hAC hBC
-    rw [← hDeq]
-    exact failing_pair_forbids_triangle_missing_difference hfail hAB hAC hBC
-  have hsub01 : edgeSupport (G.edgeFinset ∆ G₁.edgeFinset) ⊆ S := by
-    change edgeSupport (G.edgeFinset ∆ G₁.edgeFinset) ⊆ {a, b, c, e}
-    rw [← hsupport]
-    exact edgeSupport_mono Finset.subset_union_left
-  have hsub02 : edgeSupport (G.edgeFinset ∆ G₂.edgeFinset) ⊆ S := by
-    change edgeSupport (G.edgeFinset ∆ G₂.edgeFinset) ⊆ {a, b, c, e}
-    rw [← hsupport]
-    exact edgeSupport_mono Finset.subset_union_right
-  have heq₁ : ∀ w, w ∉ S → ∀ x ∈ S,
-      G.graph.Adj w x ↔ G₁.graph.Adj w x := by
-    intro w hwS
-    have hw : w ∉ edgeSupport (G.edgeFinset ∆ G₁.edgeFinset) :=
-      fun h => hwS (hsub01 h)
-    have hn := neighborFinset_eq_of_not_mem_edgeSupport_symmDiff G G₁ hw
-    intro x _
-    have hx := Finset.ext_iff.mp hn x
-    simpa [Realization.mem_neighborFinset] using hx
-  have heq₂ : ∀ w, w ∉ S → ∀ x ∈ S,
-      G.graph.Adj w x ↔ G₂.graph.Adj w x := by
-    intro w hwS
-    have hw : w ∉ edgeSupport (G.edgeFinset ∆ G₂.edgeFinset) :=
-      fun h => hwS (hsub02 h)
-    have hn := neighborFinset_eq_of_not_mem_edgeSupport_symmDiff G G₂ hw
-    intro x _
-    have hx := Finset.ext_iff.mp hn x
-    simpa [Realization.mem_neighborFinset] using hx
-  rcases hform with ⟨hG, hothers⟩ | ⟨hG, hothers⟩
-  · let P : V → Prop := OutsideA G.graph a b c e
-    let Q : V → Prop := OutsideB G.graph a b c e
-    let Z : V → Prop := OutsideZI G.graph a b c e
-    have hpartition : ∀ w, w ∉ S → P w ∨ Q w ∨ Z w := by
-      intro w hwS
-      rcases hothers with ⟨hG₁, hG₂⟩ | ⟨hG₂, hG₁⟩
-      · simpa [P, Q, Z, OutsidePatternI, OutsideA, OutsideB, OutsideZI] using
-          outside_pattern_I S hforbid G G₁ G₂ hdist rfl hwS hG hG₁ hG₂
-            (heq₁ w hwS) (heq₂ w hwS)
-      · simpa [P, Q, Z, OutsidePatternI, OutsideA, OutsideB, OutsideZI] using
-          outside_pattern_I S hforbid G G₂ G₁ hdist rfl hwS hG hG₂ hG₁
-            (heq₂ w hwS) (heq₁ w hwS)
-    have hstatus := outside_status_I S hforbid G hdist rfl hG
-    have hPcore : ∀ w, w ∉ S → P w → ∀ x ∈ S, ¬ G.graph.Adj w x := by
-      intro w _ hwP x hx
-      rcases hwP with ⟨hwa, hwb, hwc, hwe⟩
-      simp only [S, Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl | rfl | rfl <;> assumption
-    have hQcore : ∀ w, w ∉ S → Q w → ∀ x ∈ S, G.graph.Adj w x := by
-      intro w _ hwQ x hx
-      rcases hwQ with ⟨hwa, hwb, hwc, hwe⟩
-      simp only [S, Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl | rfl | rfl <;> assumption
-    rcases outside_partition_decomposes_or_all_Z G S P Q Z (by simp [S]) hpartition
-        hPcore hQcore hstatus.1 hstatus.2.1 hstatus.2.2.1 hstatus.2.2.2 with hdec | hallZ
-    · exact hd.indecomposable hdec
-    · by_cases hout : ∃ z : V, z ∉ S
-      · obtain ⟨z, hzS⟩ := hout
-        exact lone_ZI_violates_core_forbidden S hforbid G hdist rfl hzS hG (hallZ z hzS)
-      · have hall : ∀ v : V, v ∈ S := by
-          intro v
-          by_contra hv
-          exact hout ⟨v, hv⟩
-        rcases hothers with ⟨hG₁, hG₂⟩ | ⟨hG₂, hG₁⟩
-        · exact no_outside_matching_violates_notK3 hd.notK3 G G₁ G₂ hdist hall
-            h01 h02 h12 hG hG₁ hG₂
-        · exact no_outside_matching_violates_notK3 hd.notK3 G G₂ G₁ hdist hall
-            h02 h01 h12.symm hG hG₂ hG₁
-  · let P : V → Prop := OutsideA G.graph a b c e
-    let Q : V → Prop := OutsideB G.graph a b c e
-    let Z : V → Prop := OutsideZIII G.graph a b c e
-    have hpartition : ∀ w, w ∉ S → P w ∨ Q w ∨ Z w := by
-      intro w hwS
-      rcases hothers with ⟨hG₁, hG₂⟩ | ⟨hG₂, hG₁⟩
-      · simpa [P, Q, Z, OutsidePatternIII, OutsideA, OutsideB, OutsideZIII] using
-          outside_pattern_III S hforbid G G₁ G₂ hdist rfl hwS hG hG₁ hG₂
-            (heq₁ w hwS) (heq₂ w hwS)
-      · simpa [P, Q, Z, OutsidePatternIII, OutsideA, OutsideB, OutsideZIII] using
-          outside_pattern_III S hforbid G G₂ G₁ hdist rfl hwS hG hG₂ hG₁
-            (heq₂ w hwS) (heq₁ w hwS)
-    have hstatus := outside_status_III S hforbid G hdist rfl hG
-    have hPcore : ∀ w, w ∉ S → P w → ∀ x ∈ S, ¬ G.graph.Adj w x := by
-      intro w _ hwP x hx
-      rcases hwP with ⟨hwa, hwb, hwc, hwe⟩
-      simp only [S, Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl | rfl | rfl <;> assumption
-    have hQcore : ∀ w, w ∉ S → Q w → ∀ x ∈ S, G.graph.Adj w x := by
-      intro w _ hwQ x hx
-      rcases hwQ with ⟨hwa, hwb, hwc, hwe⟩
-      simp only [S, Finset.mem_insert, Finset.mem_singleton] at hx
-      rcases hx with rfl | rfl | rfl | rfl <;> assumption
-    rcases outside_partition_decomposes_or_all_Z G S P Q Z (by simp [S]) hpartition
-        hPcore hQcore hstatus.1 hstatus.2.1 hstatus.2.2.1 hstatus.2.2.2 with hdec | hallZ
-    · exact hd.indecomposable hdec
-    · by_cases hout : ∃ z : V, z ∉ S
-      · obtain ⟨z, hzS⟩ := hout
-        exact lone_ZIII_violates_core_forbidden S hforbid G hdist rfl hzS hG (hallZ z hzS)
-      · have hall : ∀ v : V, v ∈ S := by
-          intro v
-          by_contra hv
-          exact hout ⟨v, hv⟩
-        rcases hothers with ⟨hG₁, hG₂⟩ | ⟨hG₂, hG₁⟩
-        · exact no_outside_cycle_violates_notK3 hd.notK3 G G₁ G₂ hdist hall
-            h01 h02 h12 hG hG₁ hG₂
-        · exact no_outside_cycle_violates_notK3 hd.notK3 G G₂ G₁ hdist hall
-            h02 h01 h12.symm hG hG₂ hG₁
-
-/-! ### §6.4. The pseudo-split and split branch -/
-
-private theorem no_rich_triangle_of_failure {d : V → ℕ} (hd : MainLine d)
-    {X Y : Realization d} (hXY : X ≠ Y)
-    (hfail : ∀ v : V, v ∈ edgeSupport (X.edgeFinset ∆ Y.edgeFinset) →
-      ¬ HasNonBipartiteFibre d v) :
-    ∀ G G₁ G₂ : Realization d, ¬ IsRichTriangle d G G₁ G₂ := by
-  intro G G₁ G₂ hrich
-  exact no_rich_failure_of_mainLine hd hXY hfail hrich
-    (failing_pair_forbids_triangle_missing_difference hfail
-      hrich.1 hrich.2.1 hrich.2.2.1)
-
-private theorem no_induced_matching_of_no_rich {d : V → ℕ}
-    (hno : ∀ G G₁ G₂ : Realization d, ¬ IsRichTriangle d G G₁ G₂)
-    (G : Realization d) {a b c e : V} (hdist : FourDistinct a b c e) :
-    ¬ InducesMatching G.graph a b c e := by
-  intro hmatch
-  obtain ⟨G₁, G₂, h01, h02, h12, hsupp⟩ :=
-    typeI_triangle_certificate G hdist hmatch
-  apply hno G G₁ G₂
-  refine ⟨h01, h02, h12, ?_⟩
-  rw [hsupp]
-  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-  rw [Finset.card_eq_four]
-  exact ⟨a, b, c, e, hab, hac, hae, hbc, hbe, hce, rfl⟩
-
-private theorem no_induced_fourCycle_of_no_rich {d : V → ℕ}
-    (hno : ∀ G G₁ G₂ : Realization d, ¬ IsRichTriangle d G G₁ G₂)
-    (G : Realization d) {a b c e : V} (hdist : FourDistinct a b c e) :
-    ¬ InducesFourCycle G.graph a b c e := by
-  intro hcycle
-  obtain ⟨G₁, G₂, h01, h02, h12, hsupp⟩ :=
-    typeIII_triangle_certificate G hdist hcycle
-  apply hno G G₁ G₂
-  refine ⟨h01, h02, h12, ?_⟩
-  rw [hsupp]
-  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
-  rw [Finset.card_eq_four]
-  exact ⟨a, b, c, e, hab, hac, hae, hbc, hbe, hce, rfl⟩
-
-/-! ### Complementation and the chair/kite obstructions -/
+/-! ### Complementation on realization graphs -/
 
 /-- Complement a realization. Its degree function is complemented inside the complete graph on
 the same labelled ground set. -/
@@ -7533,6 +4841,317 @@ noncomputable def realizationGraph_complementIso {d : V → ℕ} (hd : Graphical
       change ((G.graphᶜ.edgeFinset ∆ H.graphᶜ.edgeFinset).card = 4) ↔
         ((G.graph.edgeFinset ∆ H.graph.edgeFinset).card = 4)
       rw [complement_edgeFinset_symmDiff])
+
+/-- The matching case of §6.3: exclude every three-neighbor attachment before comparing
+outside vertices, then apply (DEC) with the original quartet as the remaining factor. -/
+private theorem matching_core_decomposable_or_no_outside {d : V → ℕ}
+    (S : Finset V) (hforbid : CoreTriangleForbidden (d := d) S)
+    (G G₁ G₂ : Realization d) {a b c e : V}
+    (hdist : FourDistinct a b c e) (hS : S = {a, b, c, e})
+    (hG : InducesMatching G.graph a b c e)
+    (hG₁ : InducesMatching G₁.graph a c b e)
+    (hG₂ : InducesMatching G₂.graph a e b c)
+    (heq₁ : ∀ w, w ∉ S → ∀ x ∈ S, G.graph.Adj w x ↔ G₁.graph.Adj w x)
+    (heq₂ : ∀ w, w ∉ S → ∀ x ∈ S, G.graph.Adj w x ↔ G₂.graph.Adj w x) :
+    TyshkevichDecomposable d ∨ ∀ v : V, v ∈ S := by
+  classical
+  have huniform : ∀ w, w ∉ S →
+      OutsideA G.graph a b c e w ∨ OutsideB G.graph a b c e w := by
+    intro w hwS
+    have hpattern := outside_pattern_I S hforbid G G₁ G₂ hdist hS hwS
+      hG hG₁ hG₂ (heq₁ w hwS) (heq₂ w hwS)
+    change OutsideA G.graph a b c e w ∨ OutsideB G.graph a b c e w ∨
+      OutsideZI G.graph a b c e w at hpattern
+    rcases hpattern with hanti | hcomplete | hthree
+    · exact Or.inl hanti
+    · exact Or.inr hcomplete
+    · exact (lone_ZI_violates_core_forbidden S hforbid G hdist hS hwS hG hthree).elim
+  let A : Finset V := Sᶜ.filter (OutsideB G.graph a b c e)
+  have hanti (w : V) (hw : w ∈ Sᶜ \ A) : OutsideA G.graph a b c e w := by
+    have hwS := Finset.mem_compl.mp (Finset.mem_sdiff.mp hw).1
+    rcases huniform w hwS with ha | hb
+    · exact ha
+    · exact False.elim ((Finset.mem_sdiff.mp hw).2
+        (Finset.mem_filter.mpr ⟨Finset.mem_compl.mpr hwS, hb⟩))
+  have hAclique : G.graph.IsClique (A : Set V) := by
+    intro u hu w hw huw
+    have huS := Finset.mem_compl.mp (Finset.mem_filter.mp hu).1
+    have hwS := Finset.mem_compl.mp (Finset.mem_filter.mp hw).1
+    have huB := (Finset.mem_filter.mp hu).2
+    have hwB := (Finset.mem_filter.mp hw).2
+    by_contra huwEdge
+    rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
+    exact cycle_violates_core_forbidden S hforbid G
+      (p := u) (q := w) (r := a) (t := c) (j := b)
+      (by simp_all [FourDistinct, hS, ne_comm])
+      (by simp_all [InducesFourCycle, InducesMatching, OutsideB, SimpleGraph.adj_comm])
+      (by simp [hS]) (by simp_all [hS, ne_comm])
+  have hBindep : ∀ u ∈ Sᶜ \ A, ∀ w ∈ Sᶜ \ A, ¬ G.graph.Adj u w := by
+    intro u hu w hw huwEdge
+    have huS := Finset.mem_compl.mp (Finset.mem_sdiff.mp hu).1
+    have hwS := Finset.mem_compl.mp (Finset.mem_sdiff.mp hw).1
+    have huA := hanti u hu
+    have hwA := hanti w hw
+    have huw := G.graph.ne_of_adj huwEdge
+    rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
+    exact matching_violates_core_forbidden S hforbid G
+      (p := u) (q := w) (r := a) (t := b) (j := c)
+      (by simp_all [FourDistinct, hS, ne_comm])
+      (by simp_all [InducesMatching, OutsideA, SimpleGraph.adj_comm])
+      (by simp [hS]) (by simp_all [hS, ne_comm])
+  by_cases hout : Sᶜ.Nonempty
+  · left
+    refine ⟨G, A, S, ?_, hout, ?_, hAclique, hBindep, ?_, ?_⟩
+    · simp [hS]
+    · exact fun x hx => (Finset.mem_filter.mp hx).1
+    · intro w hw x hx
+      rcases (Finset.mem_filter.mp hw).2 with ⟨ha, hb, hc, he⟩
+      simp only [hS, Finset.mem_insert, Finset.mem_singleton] at hx
+      rcases hx with rfl | rfl | rfl | rfl <;> assumption
+    · intro w hw x hx
+      rcases hanti w hw with ⟨ha, hb, hc, he⟩
+      simp only [hS, Finset.mem_insert, Finset.mem_singleton] at hx
+      rcases hx with rfl | rfl | rfl | rfl <;> assumption
+  · right
+    intro v
+    by_contra hv
+    exact hout ⟨v, Finset.mem_compl.mpr hv⟩
+
+/-- The normalized rich branch needs only indecomposability and exclusion of the three-realization
+base case; activity and non-bipartiteness are not needed after the common core is fixed. -/
+private theorem matching_core_failure {d : V → ℕ}
+    (hindec : ¬ TyshkevichDecomposable d) (hnotK3 : NotK3Base d)
+    (S : Finset V) (hforbid : CoreTriangleForbidden (d := d) S)
+    (G G₁ G₂ : Realization d) {a b c e : V}
+    (hdist : FourDistinct a b c e) (hS : S = {a, b, c, e})
+    (h01 : (RealizationGraph d).Adj G G₁)
+    (h02 : (RealizationGraph d).Adj G G₂)
+    (h12 : (RealizationGraph d).Adj G₁ G₂)
+    (hG : InducesMatching G.graph a b c e)
+    (hG₁ : InducesMatching G₁.graph a c b e)
+    (hG₂ : InducesMatching G₂.graph a e b c)
+    (heq₁ : ∀ w, w ∉ S → ∀ x ∈ S, G.graph.Adj w x ↔ G₁.graph.Adj w x)
+    (heq₂ : ∀ w, w ∉ S → ∀ x ∈ S, G.graph.Adj w x ↔ G₂.graph.Adj w x) : False := by
+  rcases matching_core_decomposable_or_no_outside S hforbid G G₁ G₂
+      hdist hS hG hG₁ hG₂ heq₁ heq₂ with hdec | hall
+  · exact hindec hdec
+  · exact no_outside_matching_violates_notK3 hnotK3 G G₁ G₂ hdist
+      (by simpa [hS] using hall) h01 h02 h12 hG hG₁ hG₂
+
+/-- Complementation carries the common-core restriction on every triangle to the same ground set. -/
+private theorem coreTriangleForbidden_complement {d : V → ℕ} (hd : Graphical d)
+    (S : Finset V) (hforbid : CoreTriangleForbidden (d := d) S) :
+    CoreTriangleForbidden (d := fun u => Fintype.card V - 1 - d u) S := by
+  let iso := realizationGraph_complementIso hd
+  intro A B C hAB hAC hBC
+  have h := hforbid (iso.symm A) (iso.symm B) (iso.symm C)
+    (iso.symm.map_rel_iff'.2 hAB) (iso.symm.map_rel_iff'.2 hAC)
+    (iso.symm.map_rel_iff'.2 hBC)
+  change S ⊆ edgeSupport ((A.graphᶜ.edgeFinset ∆ B.graphᶜ.edgeFinset) ∪
+    (A.graphᶜ.edgeFinset ∆ C.graphᶜ.edgeFinset)) at h
+  simpa only [Realization.edgeFinset, complement_edgeFinset_symmDiff] using h
+
+private theorem notK3Base_complement {d : V → ℕ} (hd : Graphical d)
+    (hnot : NotK3Base d) : NotK3Base (fun u => Fintype.card V - 1 - d u) := by
+  let iso := realizationGraph_complementIso hd
+  rintro ⟨A, B, C, hAB, hBC, hAC, hall⟩
+  apply hnot
+  refine ⟨iso.symm A, iso.symm B, iso.symm C,
+    fun h => hAB (iso.symm.injective h), fun h => hBC (iso.symm.injective h),
+    fun h => hAC (iso.symm.injective h), ?_⟩
+  intro G
+  rcases hall (iso G) with h | h | h
+  · exact Or.inl (by simpa using congrArg iso.symm h)
+  · exact Or.inr (Or.inl (by simpa using congrArg iso.symm h))
+  · exact Or.inr (Or.inr (by simpa using congrArg iso.symm h))
+
+/-- In (DEC), complementation exchanges the clique and independent parts and fixes `C`. -/
+private theorem tyshkevichDecomposable_of_complement {d : V → ℕ} (hd : Graphical d)
+    (hdec : TyshkevichDecomposable (fun u => Fintype.card V - 1 - d u)) :
+    TyshkevichDecomposable d := by
+  classical
+  obtain ⟨G, A, C, hC, hCc, hA, hclique, hindep, hcomplete, hanti⟩ := hdec
+  have hparts : Cᶜ \ (Cᶜ \ A) = A := by
+    ext v
+    simp only [Finset.mem_sdiff]
+    constructor
+    · tauto
+    · intro hv
+      exact ⟨hA hv, fun h => h.2 hv⟩
+  refine ⟨uncomplementRealization hd G, Cᶜ \ A, C, hC, hCc,
+    Finset.sdiff_subset, ?_, ?_, ?_, ?_⟩
+  · intro u hu v hv huv
+    exact ⟨huv, hindep u hu v hv⟩
+  · rw [hparts]
+    intro u hu v hv huv
+    exact huv.2 (hclique hu hv huv.1)
+  · intro b hb c hc
+    refine ⟨?_, hanti b hb c hc⟩
+    intro h
+    exact (Finset.mem_compl.mp (Finset.mem_sdiff.mp hb).1) (by simpa [h] using hc)
+  · rw [hparts]
+    intro a ha c hc hac
+    exact hac.2 (hcomplete a ha c hc)
+
+private theorem inducesMatching_complement_of_cycle {d : V → ℕ}
+    (G : Realization d) {a b c e : V} (hdist : FourDistinct a b c e)
+    (hcycle : InducesFourCycle G.graph a b c e) :
+    InducesMatching (complementRealization G).graph a b c e := by
+  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
+  simpa [InducesMatching, InducesFourCycle, complementRealization, SimpleGraph.compl_adj,
+    hab, hac, hae, hbc, hbe, hce] using hcycle
+
+/-- The cycle case is the matching case in the complementary realization graph. -/
+private theorem cycle_core_failure {d : V → ℕ}
+    (hindec : ¬ TyshkevichDecomposable d) (hnotK3 : NotK3Base d)
+    (S : Finset V) (hforbid : CoreTriangleForbidden (d := d) S)
+    (G G₁ G₂ : Realization d) {a b c e : V}
+    (hdist : FourDistinct a b c e) (hS : S = {a, b, c, e})
+    (h01 : (RealizationGraph d).Adj G G₁)
+    (h02 : (RealizationGraph d).Adj G G₂)
+    (h12 : (RealizationGraph d).Adj G₁ G₂)
+    (hG : InducesFourCycle G.graph a b c e)
+    (hG₁ : InducesFourCycle G₁.graph a c b e)
+    (hG₂ : InducesFourCycle G₂.graph a e b c)
+    (heq₁ : ∀ w, w ∉ S → ∀ x ∈ S, G.graph.Adj w x ↔ G₁.graph.Adj w x)
+    (heq₂ : ∀ w, w ∉ S → ∀ x ∈ S, G.graph.Adj w x ↔ G₂.graph.Adj w x) : False := by
+  let iso := realizationGraph_complementIso G.toGraphical
+  have hindec' : ¬ TyshkevichDecomposable (fun u => Fintype.card V - 1 - d u) :=
+    fun h => hindec (tyshkevichDecomposable_of_complement G.toGraphical h)
+  have hdist₁ : FourDistinct a c b e := by
+    rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
+    exact ⟨hac, hab, hae, hbc.symm, hce, hbe⟩
+  have hdist₂ : FourDistinct a e b c := by
+    rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
+    exact ⟨hae, hab, hac, hbe.symm, hce.symm, hbc⟩
+  apply matching_core_failure hindec' (notK3Base_complement G.toGraphical hnotK3)
+    S (coreTriangleForbidden_complement G.toGraphical S hforbid)
+    (iso G) (iso G₁) (iso G₂) hdist hS
+    (iso.map_rel_iff'.2 h01) (iso.map_rel_iff'.2 h02) (iso.map_rel_iff'.2 h12)
+    (inducesMatching_complement_of_cycle G hdist hG)
+    (inducesMatching_complement_of_cycle G₁ hdist₁ hG₁)
+    (inducesMatching_complement_of_cycle G₂ hdist₂ hG₂)
+  · intro w hw x hx
+    change (w ≠ x ∧ ¬ G.graph.Adj w x) ↔ (w ≠ x ∧ ¬ G₁.graph.Adj w x)
+    exact and_congr Iff.rfl (not_congr (heq₁ w hw x hx))
+  · intro w hw x hx
+    change (w ≠ x ∧ ¬ G.graph.Adj w x) ↔ (w ≠ x ∧ ¬ G₂.graph.Adj w x)
+    exact and_congr Iff.rfl (not_congr (heq₂ w hw x hx))
+
+/-- **§6.3, the rich four-core lemma, in the form §6 consumes it.** The differing set
+equals the rich support. For the matching type, exclude every three-neighbor attachment by
+its switch witness, make the complete outside vertices a clique and the anticomplete ones
+independent, and apply (DEC) with the quartet as the remaining factor. With no outside vertex,
+the realization graph is the excluded `K₃`. The cycle type follows by complementation.
+
+The local witnesses and the complete argument were independently sealed through order 9 in
+`compute/v4_gauntlet/sec63/REPORT.md`; the Lean proof reuses the parametric witnesses above. -/
+theorem no_rich_failure_of_mainLine {d : V → ℕ} (hd : MainLine d) {X Y : Realization d}
+    (hXY : X ≠ Y)
+    (hfail : ∀ v : V, v ∈ edgeSupport (X.edgeFinset ∆ Y.edgeFinset) →
+      ¬ HasNonBipartiteFibre d v)
+    {G G₁ G₂ : Realization d} (hrich : IsRichTriangle d G G₁ G₂)
+    (hsub : edgeSupport (X.edgeFinset ∆ Y.edgeFinset) ⊆
+      edgeSupport ((G.edgeFinset ∆ G₁.edgeFinset) ∪ (G.edgeFinset ∆ G₂.edgeFinset))) :
+    False := by
+  classical
+  have h01 := hrich.1
+  have h02 := hrich.2.1
+  have h12 := hrich.2.2.1
+  obtain ⟨a, b, c, e, hdist, hsupport, hform⟩ := rich_triangle_normal_form hrich
+  let S : Finset V := {a, b, c, e}
+  have hScore : S.card = 4 := by
+    rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
+    rw [Finset.card_eq_four]
+    exact ⟨a, b, c, e, hab, hac, hae, hbc, hbe, hce, rfl⟩
+  have hDsub : edgeSupport (X.edgeFinset ∆ Y.edgeFinset) ⊆ S := by
+    simpa [S, hsupport] using hsub
+  have hDlower := differenceSupport_card_ge_four hXY
+  have hDeq : edgeSupport (X.edgeFinset ∆ Y.edgeFinset) = S :=
+    Finset.eq_of_subset_of_card_le hDsub (by omega)
+  have hforbid : CoreTriangleForbidden (d := d) S := by
+    intro A B C hAB hAC hBC
+    rw [← hDeq]
+    exact failing_pair_forbids_triangle_missing_difference hfail hAB hAC hBC
+  have hsub01 : edgeSupport (G.edgeFinset ∆ G₁.edgeFinset) ⊆ S := by
+    change edgeSupport (G.edgeFinset ∆ G₁.edgeFinset) ⊆ {a, b, c, e}
+    rw [← hsupport]
+    exact edgeSupport_mono Finset.subset_union_left
+  have hsub02 : edgeSupport (G.edgeFinset ∆ G₂.edgeFinset) ⊆ S := by
+    change edgeSupport (G.edgeFinset ∆ G₂.edgeFinset) ⊆ {a, b, c, e}
+    rw [← hsupport]
+    exact edgeSupport_mono Finset.subset_union_right
+  have heq₁ : ∀ w, w ∉ S → ∀ x ∈ S,
+      G.graph.Adj w x ↔ G₁.graph.Adj w x := by
+    intro w hwS
+    have hw : w ∉ edgeSupport (G.edgeFinset ∆ G₁.edgeFinset) :=
+      fun h => hwS (hsub01 h)
+    have hn := neighborFinset_eq_of_not_mem_edgeSupport_symmDiff G G₁ hw
+    intro x _
+    have hx := Finset.ext_iff.mp hn x
+    simpa [Realization.mem_neighborFinset] using hx
+  have heq₂ : ∀ w, w ∉ S → ∀ x ∈ S,
+      G.graph.Adj w x ↔ G₂.graph.Adj w x := by
+    intro w hwS
+    have hw : w ∉ edgeSupport (G.edgeFinset ∆ G₂.edgeFinset) :=
+      fun h => hwS (hsub02 h)
+    have hn := neighborFinset_eq_of_not_mem_edgeSupport_symmDiff G G₂ hw
+    intro x _
+    have hx := Finset.ext_iff.mp hn x
+    simpa [Realization.mem_neighborFinset] using hx
+  rcases hform with ⟨hG, hothers⟩ | ⟨hG, hothers⟩
+  · rcases hothers with ⟨hG₁, hG₂⟩ | ⟨hG₂, hG₁⟩
+    · exact matching_core_failure hd.indecomposable hd.notK3 S hforbid G G₁ G₂
+        hdist rfl h01 h02 h12 hG hG₁ hG₂ heq₁ heq₂
+    · exact matching_core_failure hd.indecomposable hd.notK3 S hforbid G G₂ G₁
+        hdist rfl h02 h01 h12.symm hG hG₂ hG₁ heq₂ heq₁
+  · rcases hothers with ⟨hG₁, hG₂⟩ | ⟨hG₂, hG₁⟩
+    · exact cycle_core_failure hd.indecomposable hd.notK3 S hforbid G G₁ G₂
+        hdist rfl h01 h02 h12 hG hG₁ hG₂ heq₁ heq₂
+    · exact cycle_core_failure hd.indecomposable hd.notK3 S hforbid G G₂ G₁
+        hdist rfl h02 h01 h12.symm hG hG₂ hG₁ heq₂ heq₁
+
+/-! ### §6.4. The pseudo-split and split branch -/
+
+private theorem no_rich_triangle_of_failure {d : V → ℕ} (hd : MainLine d)
+    {X Y : Realization d} (hXY : X ≠ Y)
+    (hfail : ∀ v : V, v ∈ edgeSupport (X.edgeFinset ∆ Y.edgeFinset) →
+      ¬ HasNonBipartiteFibre d v) :
+    ∀ G G₁ G₂ : Realization d, ¬ IsRichTriangle d G G₁ G₂ := by
+  intro G G₁ G₂ hrich
+  exact no_rich_failure_of_mainLine hd hXY hfail hrich
+    (failing_pair_forbids_triangle_missing_difference hfail
+      hrich.1 hrich.2.1 hrich.2.2.1)
+
+private theorem no_induced_matching_of_no_rich {d : V → ℕ}
+    (hno : ∀ G G₁ G₂ : Realization d, ¬ IsRichTriangle d G G₁ G₂)
+    (G : Realization d) {a b c e : V} (hdist : FourDistinct a b c e) :
+    ¬ InducesMatching G.graph a b c e := by
+  intro hmatch
+  obtain ⟨G₁, G₂, h01, h02, h12, hsupp⟩ :=
+    typeI_triangle_certificate G hdist hmatch
+  apply hno G G₁ G₂
+  refine ⟨h01, h02, h12, ?_⟩
+  rw [hsupp]
+  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
+  rw [Finset.card_eq_four]
+  exact ⟨a, b, c, e, hab, hac, hae, hbc, hbe, hce, rfl⟩
+
+private theorem no_induced_fourCycle_of_no_rich {d : V → ℕ}
+    (hno : ∀ G G₁ G₂ : Realization d, ¬ IsRichTriangle d G G₁ G₂)
+    (G : Realization d) {a b c e : V} (hdist : FourDistinct a b c e) :
+    ¬ InducesFourCycle G.graph a b c e := by
+  intro hcycle
+  obtain ⟨G₁, G₂, h01, h02, h12, hsupp⟩ :=
+    typeIII_triangle_certificate G hdist hcycle
+  apply hno G G₁ G₂
+  refine ⟨h01, h02, h12, ?_⟩
+  rw [hsupp]
+  rcases hdist with ⟨hab, hac, hae, hbc, hbe, hce⟩
+  rw [Finset.card_eq_four]
+  exact ⟨a, b, c, e, hab, hac, hae, hbc, hbe, hce, rfl⟩
+
+/-! ### Complementation and the chair/kite obstructions -/
 
 /-- The labelled graph induced by `a-b-c-e`, together with the pendant edge `b-f`, is a chair.
 The first ten clauses say that the five displayed vertices are pairwise distinct; the last ten
@@ -9122,45 +6741,35 @@ private theorem separator_col_eq_of_sum_full {m n : ℕ} (M N : ZeroOneMat m n) 
     omega
 
 private theorem separator_isActive_of_model {m n : ℕ} {d : V → ℕ}
-    {r : Fin m → ℕ} {s : Fin n → ℕ} (hindec : ¬ TyshkevichDecomposable d)
-    (hnb : ¬ (RealizationGraph d).Colorable 2)
+    {r : Fin m → ℕ} {s : Fin n → ℕ} (hd : MainLine d)
     (model : SplitIncidenceModel d r s) : IsActive r s := by
   classical
-  have hrealDiff : ∃ G H : Realization d, G ≠ H := by
-    by_contra hall
-    push_neg at hall
-    apply hnb
-    let color : Realization d → Fin 2 := fun _ => 0
-    refine ⟨⟨color, ?_⟩⟩
-    intro G H hGH
-    exact (hGH.ne (hall G H)).elim
-  obtain ⟨G, H, hGH⟩ := hrealDiff
-  let M₀ := model.realizationIso.symm G
-  let N₀ := model.realizationIso.symm H
-  have hM₀N₀ : M₀ ≠ N₀ := by
-    intro h
-    apply hGH
-    simpa [M₀, N₀] using congrArg model.realizationIso h
-  have hcell : ∃ i : Fin m, ∃ j : Fin n, M₀.val i j ≠ N₀.val i j := by
-    by_contra h
-    push_neg at h
-    apply hM₀N₀
-    apply Subtype.ext
-    funext i j
-    exact h i j
-  obtain ⟨i₀, j₀, _⟩ := hcell
   have hrowDiff (i : Fin m) : ∃ M N : MarginClass r s, rowPat i M ≠ rowPat i N := by
-    obtain ⟨M, N, hMN⟩ :=
-      cellVaries_of_tyshkevichIndecomposable model G hindec i j₀
+    let v := model.vertexEquiv (Sum.inl i)
+    obtain ⟨S, T, hST, ⟨G, hG⟩, ⟨H, hH⟩⟩ := hd.active v
+    let M := model.realizationIso.symm G
+    let N := model.realizationIso.symm H
     refine ⟨M, N, ?_⟩
     intro hpat
-    exact hMN (congrFun hpat j₀)
+    apply hST
+    calc
+      S = G.neighborFinset v := hG.symm
+      _ = H.neighborFinset v := by
+        simpa [v, M, N] using (model.rowPat_eq_iff_neighborFinset_eq M N i).1 hpat
+      _ = T := hH
   have hcolDiff (j : Fin n) : ∃ M N : MarginClass r s, colPat j M ≠ colPat j N := by
-    obtain ⟨M, N, hMN⟩ :=
-      cellVaries_of_tyshkevichIndecomposable model G hindec i₀ j
+    let v := model.vertexEquiv (Sum.inr j)
+    obtain ⟨S, T, hST, ⟨G, hG⟩, ⟨H, hH⟩⟩ := hd.active v
+    let M := model.realizationIso.symm G
+    let N := model.realizationIso.symm H
     refine ⟨M, N, ?_⟩
     intro hpat
-    exact hMN (congrFun hpat i₀)
+    apply hST
+    calc
+      S = G.neighborFinset v := hG.symm
+      _ = H.neighborFinset v := by
+        simpa [v, M, N] using (model.colPat_eq_iff_neighborFinset_eq M N j).1 hpat
+      _ = T := hH
   constructor
   · intro i
     obtain ⟨M, N, hMN⟩ := hrowDiff i
@@ -9767,8 +7376,7 @@ private theorem separator_buffer_completed {d : V → ℕ} (hd : MainLine d)
     intro heq
     apply hXY
     simpa [a, b] using congrArg model.realizationIso heq
-  have hact : IsActive r s :=
-    separator_isActive_of_model hd.indecomposable hd.nonbipartite model
+  have hact : IsActive r s := separator_isActive_of_model hd model
   have hnb : ¬ ∃ col : MarginClass r s → Bool,
       IsProper2Coloring (flipGraph r s) col := by
     rintro ⟨col, hcol⟩
@@ -10113,163 +7721,6 @@ theorem ord_connector_source {d : V → ℕ} (v : V) (S T : Finset V)
       H (hTform ▸ hH) hbS haS hav hbv hYmem
     exact ⟨Y, hYN, ⟨H, hH, hYH⟩, Or.inl hYx⟩
 
-/-- **`(ORD)`, ordinary propagation** — manuscript Theorem 9.1 (`paper/SEC_INTERFACE.md` §9.2),
-with **no Hladík–Fink input**. It replaces the citation of Hladík–Fink Lemma 1.3, which
-`HF_DEFECT_2026-08-14.md` §323 marked unsafe because their printed proof passes through the Theorem
-3.3 this lane refuted. Sealed at 50,957,138 ordinary hops through ground order 8, 0 failures.
-
-CORRECTED 2026-08-17, and the previous version is recorded as a defect rather than quietly replaced.
-This theorem previously stated only that a connector source EXISTS, with an endpoint dodge, and
-carried **no** `hMH` hypothesis — while its own docstring described a spanning run and referred to
-"the hypothesis `hMH`", which was not in the signature. So the Lean stated a different theorem from
-the one it named: it dropped the maximal-Hamiltonicity hypothesis that manuscript Theorem 9.1 makes,
-and dropped the spanning-run conclusion that theorem draws. That is the same defect class as
-`crossingLemma`'s endpoint-only dodge, found and repaired earlier in this development, and it is why the
-docstring is now checked against the statement rather than trusted alongside it.
-
-The connector-source half is genuinely true without `hMH` — it is the `δ` dichotomy — and is kept
-above as `ord_connector_source`, which is what a consumer needing only a connector should cite. -/
-theorem ord {d : V → ℕ} (v : V) (S T : Finset V)
-    (hST : (S ∆ T).card = 2)
-    (hS : HasRealizationWithNeighborSet d v S) (hT : HasRealizationWithNeighborSet d v T)
-    (hMH : IsMH (fibreGraph d v S))
-    (x : Realization d) (hx : x.neighborFinset v = S) (hxS : x ∈ Fibre d v S) :
-    ∃ y : Realization d, ∃ hyS : y ∈ Fibre d v S,
-      IsConnectorSource d v T y ∧
-      HasHamPath (fibreGraph d v S) ⟨x, hxS⟩ ⟨y, hyS⟩ := by
-  classical
-  by_cases hsingle : ∀ z : Realization d, z.neighborFinset v = S → z = x
-  · have hneST : S ≠ T := by
-      intro h
-      subst T
-      simp at hST
-    let qS : QuotientV d v := ⟨S, hS⟩
-    let qT : QuotientV d v := ⟨T, hT⟩
-    have hqne : qS ≠ qT := by
-      intro h
-      exact hneST (congrArg Subtype.val h)
-    have hqadj : (quotientGraph d v).Adj qS qT := by
-      rw [quotientGraph, SimpleGraph.fromRel_adj]
-      exact ⟨hqne, Or.inl hST⟩
-    obtain ⟨G, H, hG, hH, hGH⟩ :=
-      (quotient_adjacency d v qS qT hqne).mp hqadj
-    have hGx : G = x := hsingle G (by simpa [qS] using hG)
-    subst G
-    letI : Subsingleton (Fibre d v S) :=
-      ⟨fun A B => Subtype.ext ((hsingle A.1 A.2).trans (hsingle B.1 B.2).symm)⟩
-    refine ⟨x, hxS, ⟨H, ?_, hGH⟩, ?_⟩
-    · simpa [qT] using hH
-    · exact ⟨SimpleGraph.Walk.nil, SimpleGraph.Walk.IsHamiltonian.of_subsingleton⟩
-  · rcases hMH with hconnected | ⟨col, hproper, hsurj, hlace⟩
-    · obtain ⟨y, hy, hyconn, hyne | hall⟩ :=
-        ord_connector_source v S T hST hS hT x hx
-      · have hyS : y ∈ Fibre d v S := hy
-        refine ⟨y, hyS, hyconn, hconnected ⟨x, hxS⟩ ⟨y, hyS⟩ ?_⟩
-        intro hxy
-        exact hyne (congrArg Subtype.val hxy).symm
-      · exact (hsingle hall).elim
-    · obtain ⟨G, hG⟩ := hS
-      obtain ⟨H, hH⟩ := hT
-      have hScard : S.card = d v := by
-        rw [← hG]
-        simp [Realization.neighborFinset, SimpleGraph.card_neighborFinset_eq_degree,
-          G.degree_eq v]
-      have hTcard : T.card = d v := by
-        rw [← hH]
-        simp [Realization.neighborFinset, SimpleGraph.card_neighborFinset_eq_degree,
-          H.degree_eq v]
-      have hcard : S.card = T.card := hScard.trans hTcard.symm
-      have hbalanced : (T \ S).card = (S \ T).card := Finset.card_sdiff_comm hcard.symm
-      have hsdiff_card : (S \ T).card = 1 := by
-        rw [Finset.symmDiff_def,
-          Finset.card_union_of_disjoint
-            (Finset.sdiff_disjoint.mono_right Finset.sdiff_subset)] at hST
-        omega
-      have hsdiff_card' : (T \ S).card = 1 := by omega
-      obtain ⟨b, hb⟩ := Finset.card_eq_one.mp hsdiff_card
-      obtain ⟨a, ha⟩ := Finset.card_eq_one.mp hsdiff_card'
-      have hbST : b ∈ S \ T := hb.symm.subset (Finset.mem_singleton_self b)
-      have haTS : a ∈ T \ S := ha.symm.subset (Finset.mem_singleton_self a)
-      have hbS : b ∈ S := (Finset.mem_sdiff.mp hbST).1
-      have hbT : b ∉ T := (Finset.mem_sdiff.mp hbST).2
-      have haT : a ∈ T := (Finset.mem_sdiff.mp haTS).1
-      have haS : a ∉ S := (Finset.mem_sdiff.mp haTS).2
-      have hTform : T = insert a (S.erase b) := by
-        ext z
-        constructor
-        · intro hzT
-          by_cases hzS : z ∈ S
-          · exact Finset.mem_insert.mpr (Or.inr (Finset.mem_erase.mpr ⟨by
-              rintro rfl
-              exact hbT hzT, hzS⟩))
-          · have hz : z ∈ T \ S := Finset.mem_sdiff.mpr ⟨hzT, hzS⟩
-            have : z = a := by simpa [ha] using hz
-            exact Finset.mem_insert.mpr (Or.inl this)
-        · intro hz
-          rcases Finset.mem_insert.mp hz with rfl | hz
-          · exact haT
-          · obtain ⟨hzb, hzS⟩ := Finset.mem_erase.mp hz
-            by_contra hzT
-            have hz' : z ∈ S \ T := Finset.mem_sdiff.mpr ⟨hzS, hzT⟩
-            have : z = b := by simpa [hb] using hz'
-            exact hzb this
-      have hav : a ≠ v := by
-        intro hav
-        subst a
-        have : v ∈ H.neighborFinset v := by simpa [hH] using haT
-        exact (SimpleGraph.notMem_neighborFinset_self H.graph v) this
-      have hbv : b ≠ v := by
-        intro hbv
-        subst b
-        have : v ∈ G.neighborFinset v := by simpa [hG] using hbS
-        exact (SimpleGraph.notMem_neighborFinset_self G.graph v) this
-      have hproper' : ∀ A B : interfaceFibre d v S,
-          (interfaceFibreGraph d v S).Adj A B → col A ≠ col B := by
-        intro A B hAB
-        apply hproper A B
-        exact hAB
-      obtain ⟨y, hycol⟩ := hsurj (!(col ⟨x, hxS⟩))
-      have hyopp : col ⟨x, hxS⟩ ≠ col y := by
-        rw [hycol]
-        exact Bool.self_ne_not _
-      let yi : interfaceFibre d v S := ⟨y.1, y.2⟩
-      have hyiopp : col ⟨x, hxS⟩ ≠ col yi := by
-        simpa [yi] using hyopp
-      let A : Finset (interfaceFibre d v S) := {yi}
-      have hAcol : ∀ z ∈ A, col z = col yi := by
-        intro z hz
-        have hzy : z = yi := by
-          apply Finset.mem_singleton.mp
-          exact hz
-        subst z
-        rfl
-      have hTreal : HasRealizationWithNeighborSet d v (insert a (S.erase b)) := by
-        rw [← hTform]
-        exact ⟨H, hH⟩
-      have hexpand := theorem_5_8_exact_color_expansion hbS haS
-        (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S)
-        hTreal hav hbv col hproper' (col yi) A hAcol
-      have hNpos : 0 < (connectorNeighborhood hbS haS hav hbv A).card := by
-        rw [hexpand]
-        apply Nat.mul_pos
-        · omega
-        · change 0 < ({yi} : Finset (interfaceFibre d v S)).card
-          rw [Finset.card_singleton]
-          exact Nat.zero_lt_one
-      obtain ⟨Z, hZ⟩ := Finset.card_pos.mp hNpos
-      have hZ' : Z ∈ sSideConnectorTargets yi.1 yi.2 hbS haS hav hbv := by
-        rw [connectorNeighborhood, Finset.mem_biUnion] at hZ
-        obtain ⟨y', hy'A, hZ'⟩ := hZ
-        have hy'y : y' = yi := by
-          apply Finset.mem_singleton.mp
-          exact hy'A
-        subst y'
-        exact hZ'
-      obtain ⟨hZN, hyZ⟩ :=
-        mem_sSideConnectorTargets_spec yi.1 yi.2 hbS haS hav hbv hZ'
-      refine ⟨yi.1, yi.2, ⟨Z, ?_, hyZ⟩, hlace ⟨x, hxS⟩ yi hyiopp⟩
-      simpa [hTform] using hZN
-
 /-! ### 5a. Avoiding one prescribed target -/
 
 set_option maxHeartbeats 10000000
@@ -10437,6 +7888,198 @@ private theorem connectorTarget_degree_difference {d : V → ℕ} {S : Finset V}
 
 set_option maxHeartbeats 200000
 
+/-- Maximal Hamiltonicity supplies an endpoint from every start, including a singleton. -/
+private theorem exists_fibre_hamilton_end {d : V → ℕ} {v : V} {S : Finset V}
+    (hMH : IsMH (fibreGraph d v S)) (x : Fibre d v S) :
+    ∃ y, HasHamPath (fibreGraph d v S) x y := by
+  classical
+  by_cases hsub : Subsingleton (Fibre d v S)
+  · letI := hsub
+    exact ⟨x, SimpleGraph.Walk.nil, SimpleGraph.Walk.IsHamiltonian.of_subsingleton⟩
+  · have hne : ∃ y : Fibre d v S, y ≠ x := by
+      by_contra hall
+      push_neg at hall
+      exact hsub ⟨fun a b => (hall a).trans (hall b).symm⟩
+    rcases hMH with hconn | ⟨col, _, hsurj, hlace⟩
+    · obtain ⟨y, hy⟩ := hne
+      exact ⟨y, hconn x y hy.symm⟩
+    · obtain ⟨y, hy⟩ := hsurj (!col x)
+      refine ⟨y, hlace x y ?_⟩
+      rw [hy]
+      exact Bool.self_ne_not _
+
+/-- The non-legal ends contain no edge: one endpoint of every fibre edge admits a Hamilton path
+from the prescribed start. -/
+private theorem hamilton_end_of_adj {d : V → ℕ} {v : V} {S : Finset V}
+    (hMH : IsMH (fibreGraph d v S)) (x y z : Fibre d v S)
+    (hyz : (fibreGraph d v S).Adj y z) :
+    HasHamPath (fibreGraph d v S) x y ∨ HasHamPath (fibreGraph d v S) x z := by
+  rcases hMH with hconn | ⟨col, hproper, _, hlace⟩
+  · by_cases hxy : x = y
+    · exact Or.inr (hconn x z (hxy ▸ hyz.ne))
+    · exact Or.inl (hconn x y hxy)
+  · by_cases hxy : col x = col y
+    · exact Or.inr (hlace x z (hxy ▸ hproper y z hyz))
+    · exact Or.inl (hlace x y hxy)
+
+/-- A target with two sources has a legal source endpoint, by the v4 shared-target lemma. -/
+private theorem common_target_has_hamilton_end {d : V → ℕ} {S : Finset V} {v a b : V}
+    (hMH : IsMH (fibreGraph d v S)) (x : Fibre d v S)
+    (H : Realization d) (hH : H.neighborFinset v = insert a (S.erase b))
+    (hbS : b ∈ S) (haS : a ∉ S) (hav : a ≠ v) (hbv : b ≠ v)
+    (htwo : 1 < (sPrimeSideConnectorTargets H hH hbS haS hav hbv).card) :
+    ∃ y : Fibre d v S, HasHamPath (fibreGraph d v S) x y ∧
+      (RealizationGraph d).Adj y.1 H := by
+  classical
+  obtain ⟨Y, hY, Z, hZ, hne⟩ := Finset.one_lt_card.mp htwo
+  obtain ⟨hYS, hYH⟩ := mem_sPrimeSideConnectorTargets_spec H hH hbS haS hav hbv hY
+  obtain ⟨hZS, hZH⟩ := mem_sPrimeSideConnectorTargets_spec H hH hbS haS hav hbv hZ
+  have hadj := connectorSources_adj_of_common_target hbS haS hav hbv
+    (⟨Y, hYS⟩ : interfaceFibre d v S) ⟨Z, hZS⟩
+    (fun h => hne (congrArg Subtype.val h))
+    (connectorSource_mem_reverse H hH hbS haS hav hbv hY)
+    (connectorSource_mem_reverse H hH hbS haS hav hbv hZ)
+  rcases hamilton_end_of_adj hMH x ⟨Y, hYS⟩ ⟨Z, hZS⟩ hadj with hp | hp
+  · exact ⟨⟨Y, hYS⟩, hp, hYH⟩
+  · exact ⟨⟨Z, hZS⟩, hp, hZH⟩
+
+/-- **`(ORD)`, ordinary propagation** — v4 manuscript Theorem 9.1.
+
+Maximal Hamiltonicity supplies legal endpoints, including the one-vertex path. If `δ ≥ 1`, every
+source has a connector. If `δ ≤ 0`, a target has two distinct sources; the shared-target lemma makes
+them adjacent, so one is a legal endpoint. This proof uses the signed witness identities and does
+not use Theorems 5.7 or 5.8. -/
+theorem ord {d : V → ℕ} (v : V) (S T : Finset V)
+    (hST : (S ∆ T).card = 2)
+    (hS : HasRealizationWithNeighborSet d v S) (hT : HasRealizationWithNeighborSet d v T)
+    (hMH : IsMH (fibreGraph d v S))
+    (x : Realization d) (hx : x.neighborFinset v = S) (hxS : x ∈ Fibre d v S) :
+    ∃ y : Realization d, ∃ hyS : y ∈ Fibre d v S,
+      IsConnectorSource d v T y ∧
+      HasHamPath (fibreGraph d v S) ⟨x, hxS⟩ ⟨y, hyS⟩ := by
+  classical
+  obtain ⟨G, hG⟩ := hS
+  obtain ⟨K, hK⟩ := hT
+  have hScard : S.card = d v := by
+    rw [← hG]
+    simp [Realization.neighborFinset, SimpleGraph.card_neighborFinset_eq_degree,
+      G.degree_eq v]
+  have hTcard : T.card = d v := by
+    rw [← hK]
+    simp [Realization.neighborFinset, SimpleGraph.card_neighborFinset_eq_degree,
+      K.degree_eq v]
+  have hcard : S.card = T.card := hScard.trans hTcard.symm
+  have hbalanced : (T \ S).card = (S \ T).card := Finset.card_sdiff_comm hcard.symm
+  have hsdiff_card : (S \ T).card = 1 := by
+    rw [Finset.symmDiff_def,
+      Finset.card_union_of_disjoint
+        (Finset.sdiff_disjoint.mono_right Finset.sdiff_subset)] at hST
+    omega
+  have hsdiff_card' : (T \ S).card = 1 := by omega
+  obtain ⟨b, hb⟩ := Finset.card_eq_one.mp hsdiff_card
+  obtain ⟨a, ha⟩ := Finset.card_eq_one.mp hsdiff_card'
+  have hbST : b ∈ S \ T := hb.symm.subset (Finset.mem_singleton_self b)
+  have haTS : a ∈ T \ S := ha.symm.subset (Finset.mem_singleton_self a)
+  have hbS : b ∈ S := (Finset.mem_sdiff.mp hbST).1
+  have hbT : b ∉ T := (Finset.mem_sdiff.mp hbST).2
+  have haT : a ∈ T := (Finset.mem_sdiff.mp haTS).1
+  have haS : a ∉ S := (Finset.mem_sdiff.mp haTS).2
+  have hTform : T = insert a (S.erase b) := by
+    ext z
+    constructor
+    · intro hzT
+      by_cases hzS : z ∈ S
+      · exact Finset.mem_insert.mpr (Or.inr (Finset.mem_erase.mpr ⟨by
+          rintro rfl
+          exact hbT hzT, hzS⟩))
+      · have hz : z ∈ T \ S := Finset.mem_sdiff.mpr ⟨hzT, hzS⟩
+        have : z = a := by simpa [ha] using hz
+        exact Finset.mem_insert.mpr (Or.inl this)
+    · intro hz
+      rcases Finset.mem_insert.mp hz with rfl | hz
+      · exact haT
+      · obtain ⟨hzb, hzS⟩ := Finset.mem_erase.mp hz
+        by_contra hzT
+        have hz' : z ∈ S \ T := Finset.mem_sdiff.mpr ⟨hzS, hzT⟩
+        have : z = b := by simpa [hb] using hz'
+        exact hzb this
+  have hav : a ≠ v := by
+    intro hav
+    subst a
+    have : v ∈ K.neighborFinset v := by simpa [hK] using haT
+    exact (SimpleGraph.notMem_neighborFinset_self K.graph v) this
+  have hbv : b ≠ v := by
+    intro hbv
+    subst b
+    have : v ∈ G.neighborFinset v := by simpa [hG] using hbS
+    exact (SimpleGraph.notMem_neighborFinset_self G.graph v) this
+  by_cases hdelta : residualDegree d v S ⟨b, hbv⟩ < residualDegree d v S ⟨a, hav⟩
+  · obtain ⟨y, hp⟩ := exists_fibre_hamilton_end hMH ⟨x, hxS⟩
+    have hlower := sSide_connector_degree_lower_bound y.1 y.2 hbS haS hav hbv
+    have hpos : 0 < (sSideConnectorTargets y.1 y.2 hbS haS hav hbv).card := by omega
+    obtain ⟨z, hz⟩ := Finset.card_pos.mp hpos
+    obtain ⟨hzT, hyz⟩ := mem_sSideConnectorTargets_spec y.1 y.2 hbS haS hav hbv hz
+    exact ⟨y.1, y.2, ⟨z, hzT.trans hTform.symm, hyz⟩, hp⟩
+  · have hKH : K.neighborFinset v = insert a (S.erase b) := hK.trans hTform
+    have hlower := sPrimeSide_connector_degree_lower_bound
+      (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S) K hKH hbS haS hav hbv
+    have htwo : 1 < (sPrimeSideConnectorTargets K hKH hbS haS hav hbv).card := by omega
+    obtain ⟨y, hp, hyK⟩ := common_target_has_hamilton_end hMH ⟨x, hxS⟩
+      K hKH hbS haS hav hbv htwo
+    exact ⟨y.1, y.2, ⟨K, hK, hyK⟩, hp⟩
+
+/-- In the middle signed-degree case, positive equal connector-degrees give equal fibre sizes. -/
+private theorem connector_fibre_card_eq_of_delta_one
+    {d : V → ℕ} {S : Finset V} {v a b : V}
+    (hSreal : HasRealizationWithNeighborSet d v S)
+    (hbS : b ∈ S) (haS : a ∉ S) (hav : a ≠ v) (hbv : b ≠ v)
+    (hdelta : residualDegree d v S ⟨a, hav⟩ = residualDegree d v S ⟨b, hbv⟩ + 1) :
+    Fintype.card (interfaceFibre d v S) =
+      Fintype.card (interfaceFibre d v (insert a (S.erase b))) := by
+  classical
+  let R : interfaceFibre d v S → interfaceFibre d v (insert a (S.erase b)) → Prop :=
+    fun G H => H.1 ∈ sSideConnectorTargets G.1 G.2 hbS haS hav hbv
+  have hleft (G : interfaceFibre d v S) :
+      BipartiteInterface.leftDegree R G =
+        (sSideConnectorTargets G.1 G.2 hbS haS hav hbv).card := by
+    unfold BipartiteInterface.leftDegree
+    apply Finset.card_bij (fun H _ => H.1)
+    · intro H hH
+      exact (Finset.mem_filter.mp hH).2
+    · intro H _ K _ h
+      exact Subtype.ext h
+    · intro H hH
+      exact ⟨⟨H, (mem_sSideConnectorTargets_spec G.1 G.2 hbS haS hav hbv hH).1⟩,
+        by simpa [R], rfl⟩
+  have hright (H : interfaceFibre d v (insert a (S.erase b))) :
+      BipartiteInterface.rightDegree R H =
+        (sPrimeSideConnectorTargets H.1 H.2 hbS haS hav hbv).card := by
+    unfold BipartiteInterface.rightDegree
+    apply Finset.card_bij (fun G _ => G.1)
+    · intro G hG
+      exact connectorTarget_mem_reverse G.1 G.2 hbS haS hav hbv H.2
+        (Finset.mem_filter.mp hG).2
+    · intro G _ K _ h
+      exact Subtype.ext h
+    · intro G hG
+      refine ⟨⟨G, (mem_sPrimeSideConnectorTargets_spec H.1 H.2 hbS haS hav hbv hG).1⟩,
+        ?_, rfl⟩
+      simpa [R] using connectorSource_mem_reverse H.1 H.2 hbS haS hav hbv hG
+  apply BipartiteInterface.card_eq_of_positive_equal_degrees R
+  · intro G
+    rw [hleft]
+    have h := sSide_connector_degree_lower_bound G.1 G.2 hbS haS hav hbv
+    omega
+  · intro H
+    rw [hright]
+    have h := sPrimeSide_connector_degree_lower_bound hSreal H.1 H.2 hbS haS hav hbv
+    omega
+  · intro G H hGH
+    rw [hleft, hright]
+    have h := connectorTarget_degree_difference G.1 G.2 hbS haS hav hbv hGH
+    rw [hdelta] at h
+    omega
+
 /-- If both sides have at least three vertices, an endpoint distinct from `x` and a connector target
 distinct from `bad` can be chosen simultaneously.  The middle signed-degree case is where the
 quantifier order matters: two candidate endpoints are inspected only after `bad` is fixed. -/
@@ -10545,78 +8188,18 @@ private theorem exists_avoiding_connector_of_source_card_three
             mem_sSideConnectorTargets_spec y₁.1 y₁.2 hbS haS hav hbv hz
           exact ⟨y₁.1, z, y₁.2, hy₁x, hzN, hzbad, hyz⟩
 
-/-- A source fibre of order at most two has at least two connector targets at every vertex whenever
-the target is non-bipartite (hence has order at least three). -/
-private theorem two_le_cross_degree_of_small_source
-    {d : V → ℕ} {S : Finset V} {v a b : V}
-    (hSreal : HasRealizationWithNeighborSet d v S)
-    (hTreal : HasRealizationWithNeighborSet d v (insert a (S.erase b)))
-    (hbS : b ∈ S) (haS : a ∉ S) (hav : a ≠ v) (hbv : b ≠ v)
-    (hScard : Fintype.card (interfaceFibre d v S) ≤ 2)
-    (hTcard : 3 ≤ Fintype.card (interfaceFibre d v (insert a (S.erase b)))) :
-    2 ≤ max 1
-      (residualDegree d v S ⟨a, hav⟩ - residualDegree d v S ⟨b, hbv⟩) := by
-  classical
-  have htriangle : (interfaceFibreGraph d v S).CliqueFree 3 :=
-    SimpleGraph.cliqueFree_of_card_lt (by omega)
-  have hcross := theorem_5_7_cross_degree hbS haS hSreal hTreal hav hbv htriangle
-  let k := max 1
-    (residualDegree d v S ⟨a, hav⟩ - residualDegree d v S ⟨b, hbv⟩)
-  by_contra hk
-  have hkone : k = 1 := by
-    dsimp [k]
-    omega
-  have hdeltaLow : residualDegree d v S ⟨a, hav⟩ ≤
-      residualDegree d v S ⟨b, hbv⟩ + 1 := by
-    have hnonneg := hcross.1
-    dsimp [k] at hkone
-    omega
-  have reverse_nonempty
-      (Z : interfaceFibre d v (insert a (S.erase b))) :
-      (sPrimeSideConnectorTargets Z.1 Z.2 hbS haS hav hbv).Nonempty := by
-    have hlower := sPrimeSide_connector_degree_lower_bound hSreal Z.1 Z.2
-      hbS haS hav hbv
-    apply Finset.card_pos.mp
-    omega
-  let sourceOf
-      (Z : interfaceFibre d v (insert a (S.erase b))) : interfaceFibre d v S :=
-    ⟨Classical.choose (reverse_nonempty Z),
-      (mem_sPrimeSideConnectorTargets_spec Z.1 Z.2 hbS haS hav hbv
-        (Classical.choose_spec (reverse_nonempty Z))).1⟩
-  have hsourceOf_mem
-      (Z : interfaceFibre d v (insert a (S.erase b))) :
-      (sourceOf Z).1 ∈ sPrimeSideConnectorTargets Z.1 Z.2 hbS haS hav hbv := by
-    exact Classical.choose_spec (reverse_nonempty Z)
-  have hsourceOf_forward
-      (Z : interfaceFibre d v (insert a (S.erase b))) :
-      Z.1 ∈ sSideConnectorTargets (sourceOf Z).1 (sourceOf Z).2 hbS haS hav hbv := by
-    simpa using connectorSource_mem_reverse Z.1 Z.2 hbS haS hav hbv (hsourceOf_mem Z)
-  have hsourceOf_injective : Function.Injective sourceOf := by
-    intro Z W hZW
-    have hZmem : Z.1 ∈
-        sSideConnectorTargets (sourceOf Z).1 (sourceOf Z).2 hbS haS hav hbv :=
-      hsourceOf_forward Z
-    have hWmem : W.1 ∈
-        sSideConnectorTargets (sourceOf Z).1 (sourceOf Z).2 hbS haS hav hbv := by
-      have hW := hsourceOf_forward W
-      simpa [hZW] using hW
-    have hdegree := hcross.2 (sourceOf Z)
-    have hcardLe :
-        (sSideConnectorTargets (sourceOf Z).1 (sourceOf Z).2 hbS haS hav hbv).card ≤ 1 := by
-      simpa [k, hkone] using hdegree.le
-    apply Subtype.ext
-    exact Finset.card_le_one.mp hcardLe Z.1 hZmem W.1 hWmem
-  have hcardLe := Fintype.card_le_of_injective sourceOf hsourceOf_injective
-  omega
 
-/-- **Manuscript Theorem 9.2 (`(OBI)`), avoiding one target.**
+/-- **V4 manuscript Theorem 9.2 (`(OBI)`), avoiding one target.**
 
-If the target fibre is non-bipartite and the source fibre is maximally Hamiltonian, then after a
-source entry `x` and a forbidden target `bad` are fixed, one may choose jointly a source endpoint,
-a spanning run to it, and a literal connector whose target is not `bad`.
+For `δ ≥ 2`, any legal end has two targets. For `δ ≤ 0`, choose a target other than `bad` first;
+its two sources are adjacent by the shared-target lemma, so one is a legal end. For `δ = 1`,
+positive equal connector-degrees imply equal fibre sizes. The non-bipartite target has at least
+three vertices, hence the source has two legal ends (using balance in the laceable case).
+Equal degrees across a connector prevent two sources from having `bad` as their sole target;
+in the bipartite case, shared-target adjacency already separates the two same-color legal ends.
 
-The quantifier order is deliberate and load-bearing: `bad` is an argument before the existential
-tuple `y, z`.  In particular this does **not** choose `y` before seeing `bad`. -/
+The endpoint and connector are chosen after `bad` is fixed. The proof uses the signed witness
+identities and shared-target adjacency, without Theorems 5.7 or 5.8. -/
 theorem obi {d : V → ℕ} (v : V) (S T : Finset V)
     (hST : (S ∆ T).card = 2)
     (hS : HasRealizationWithNeighborSet d v S) (hT : HasRealizationWithNeighborSet d v T)
@@ -10698,102 +8281,115 @@ theorem obi {d : V → ℕ} (v : V) (S T : Finset V)
       3 ≤ Fintype.card (interfaceFibre d v (insert a (S.erase b))) := by
     rw [card_interfaceFibre_eq_fibre]
     simpa only [hTform] using hTcardThreeF
-  by_cases hsmall : Fintype.card (interfaceFibre d v S) ≤ 2
-  · have hkTwo := two_le_cross_degree_of_small_source
-      (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S) hTreal
-      hbS haS hav hbv hsmall hTcardThree
-    have htriangle : (interfaceFibreGraph d v S).CliqueFree 3 :=
-      SimpleGraph.cliqueFree_of_card_lt (by omega)
-    have hdegree := (theorem_5_7_cross_degree hbS haS
-      (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S) hTreal
-      hav hbv htriangle).2
-    obtain ⟨y, hyS, hyconn, hypath⟩ := ord v S T hST
-      (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S)
-      (⟨K, hK⟩ : HasRealizationWithNeighborSet d v T) hMH x hx hxS
-    have hycard := hdegree (⟨y, hyS⟩ : interfaceFibre d v S)
-    have htwo : 1 < (sSideConnectorTargets y hyS hbS haS hav hbv).card := by
-      rw [hycard]
-      exact hkTwo
+  let da := residualDegree d v S ⟨a, hav⟩
+  let db := residualDegree d v S ⟨b, hbv⟩
+  by_cases hhigh : db + 2 ≤ da
+  · obtain ⟨y, hp⟩ := exists_fibre_hamilton_end hMH ⟨x, hxS⟩
+    have hlower := sSide_connector_degree_lower_bound y.1 y.2 hbS haS hav hbv
+    have htwo : 1 < (sSideConnectorTargets y.1 y.2 hbS haS hav hbv).card := by
+      dsimp [da, db] at hhigh
+      omega
     obtain ⟨z, hz, hzbad⟩ := Finset.exists_mem_ne htwo bad
-    obtain ⟨hzN, hyz⟩ := mem_sSideConnectorTargets_spec y hyS hbS haS hav hbv hz
-    have hzT : z.neighborFinset v = T := by simpa [hTform] using hzN
-    exact ⟨y, hyS, hyconn, hypath, z, hzT, hyz, hzbad⟩
-  · have hsourceThree : 3 ≤ Fintype.card (interfaceFibre d v S) := by omega
-    rcases hMH with hham | ⟨col, hproper, hsurj, hlace⟩
-    · obtain ⟨y, z, hyS, hyx, hzN, hzbad, hyz⟩ :=
-        exists_avoiding_connector_of_source_card_three
-          (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S)
-          x hx bad hbad hbS haS hav hbv hsourceThree hTcardThree
-      have hypath : HasHamPath (fibreGraph d v S) ⟨x, hxS⟩ ⟨y, hyS⟩ := by
-        apply hham
-        intro hxy
-        exact hyx (congrArg Subtype.val hxy).symm
-      have hzT : z.neighborFinset v = T := by simpa [hTform] using hzN
-      exact ⟨y, hyS, ⟨z, hzT, hyz⟩, hypath, z, hzT, hyz, hzbad⟩
-    · have hproper' : ∀ A B : interfaceFibre d v S,
-          (interfaceFibreGraph d v S).Adj A B → col A ≠ col B := by
-        intro A B hAB
-        apply hproper A B
-        exact hAB
-      let xi : Fibre d v S := ⟨x, hxS⟩
-      let C : Finset (interfaceFibre d v S) :=
-        Finset.univ.filter fun y => col y = !(col xi)
-      let D : Finset (Fibre d v S) :=
-        Finset.univ.filter fun y => col y = !(col xi)
-      have hCcol : ∀ y ∈ C, col y = !(col xi) := by
-        intro y hy
-        exact (Finset.mem_filter.mp hy).2
-      have heven : Even (Fintype.card (Fibre d v S)) :=
-        even_card_of_bip_laceable_surj (A := fibreGraph d v S) hproper hsurj hlace
-      obtain ⟨opp, hopp⟩ := hsurj (!(col xi))
-      have hxiopp : col xi ≠ col opp := by
-        rw [hopp]
-        exact Bool.self_ne_not _
-      obtain ⟨p, hp⟩ := hlace xi opp hxiopp
-      have hequitable : IsEquitableBipartite (fibreGraph d v S) col :=
-        ⟨hproper, hamiltonian_even_equitable hp hproper heven⟩
-      have hhalf := dpc_class_card hequitable (!(col xi))
-      have hCcard : 2 ≤ C.card := by
-        have hCD : C.card = D.card := by
-          apply Finset.card_bij (fun y _ => (⟨y.1, y.2⟩ : Fibre d v S))
-          · intro y hy
-            simpa [C, D] using hy
-          · intro y₁ _ y₂ _ heq
-            exact Subtype.ext (congrArg Subtype.val heq)
-          · intro y hy
-            refine ⟨(⟨y.1, y.2⟩ : interfaceFibre d v S), ?_, ?_⟩
-            · simpa [C, D] using hy
-            · rfl
-        have hhalf' : 2 * C.card = Fintype.card (Fibre d v S) := by
-          calc
-            2 * C.card = 2 * D.card := congrArg (2 * ·) hCD
-            _ = Fintype.card (Fibre d v S) := by simpa [D] using hhalf
-        have hsourceThreeF : 3 ≤ Fintype.card (Fibre d v S) := by
-          rw [card_interfaceFibre_eq_fibre] at hsourceThree
-          exact hsourceThree
+    obtain ⟨hzN, hyz⟩ := mem_sSideConnectorTargets_spec y.1 y.2 hbS haS hav hbv hz
+    have hzT := hzN.trans hTform.symm
+    exact ⟨y.1, y.2, ⟨z, hzT, hyz⟩, hp, z, hzT, hyz, hzbad⟩
+  · by_cases hlow : da ≤ db
+    · let badi : interfaceFibre d v (insert a (S.erase b)) := ⟨bad, hbad⟩
+      obtain ⟨z, _, hzbad⟩ := Finset.exists_mem_ne
+        (show 1 < (Finset.univ : Finset (interfaceFibre d v (insert a (S.erase b)))).card
+          by simpa using (by omega : 1 < Fintype.card
+            (interfaceFibre d v (insert a (S.erase b))))) badi
+      have hlower := sPrimeSide_connector_degree_lower_bound
+        (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S) z.1 z.2 hbS haS hav hbv
+      have htwo : 1 < (sPrimeSideConnectorTargets z.1 z.2 hbS haS hav hbv).card := by
+        dsimp [da, db] at hlow
         omega
-      have hexpand := theorem_5_8_exact_color_expansion hbS haS
-        (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S)
-        hTreal hav hbv col hproper' (!(col xi)) C hCcol
-      have hNtwo : 1 < (connectorNeighborhood hbS haS hav hbv C).card := by
-        rw [hexpand]
-        have hkpos : 0 < max 1
-            (residualDegree d v S ⟨a, hav⟩ - residualDegree d v S ⟨b, hbv⟩) := by
+      obtain ⟨y, hp, hyz⟩ := common_target_has_hamilton_end hMH ⟨x, hxS⟩
+        z.1 z.2 hbS haS hav hbv htwo
+      have hzT := z.2.trans hTform.symm
+      exact ⟨y.1, y.2, ⟨z.1, hzT, hyz⟩, hp, z.1, hzT, hyz,
+        fun h => hzbad (Subtype.ext h)⟩
+    · have hmiddle : residualDegree d v S ⟨a, hav⟩ =
+          residualDegree d v S ⟨b, hbv⟩ + 1 := by
+        dsimp [da, db] at hhigh hlow
+        omega
+      have hsize := connector_fibre_card_eq_of_delta_one
+        (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S) hbS haS hav hbv hmiddle
+      have hsourceThree : 3 ≤ Fintype.card (interfaceFibre d v S) := by omega
+      rcases hMH with hham | ⟨col, hproper, hsurj, hlace⟩
+      · obtain ⟨y, z, hyS, hyx, hzN, hzbad, hyz⟩ :=
+          exists_avoiding_connector_of_source_card_three
+            (⟨G, hG⟩ : HasRealizationWithNeighborSet d v S)
+            x hx bad hbad hbS haS hav hbv hsourceThree hTcardThree
+        have hp := hham ⟨x, hxS⟩ ⟨y, hyS⟩
+          (fun hxy => hyx (congrArg Subtype.val hxy).symm)
+        have hzT := hzN.trans hTform.symm
+        exact ⟨y, hyS, ⟨z, hzT, hyz⟩, hp, z, hzT, hyz, hzbad⟩
+      · let xi : Fibre d v S := ⟨x, hxS⟩
+        let C : Finset (interfaceFibre d v S) :=
+          Finset.univ.filter fun y => col y = !(col xi)
+        let D : Finset (Fibre d v S) :=
+          Finset.univ.filter fun y => col y = !(col xi)
+        have hCcol : ∀ y ∈ C, col y = !(col xi) := by
+          intro y hy
+          exact (Finset.mem_filter.mp hy).2
+        have heven : Even (Fintype.card (Fibre d v S)) :=
+          even_card_of_bip_laceable_surj (A := fibreGraph d v S) hproper hsurj hlace
+        obtain ⟨opp, hopp⟩ := hsurj (!(col xi))
+        have hxiopp : col xi ≠ col opp := by
+          rw [hopp]
+          exact Bool.self_ne_not _
+        obtain ⟨p, hp⟩ := hlace xi opp hxiopp
+        have hequitable : IsEquitableBipartite (fibreGraph d v S) col :=
+          ⟨hproper, hamiltonian_even_equitable hp hproper heven⟩
+        have hhalf := dpc_class_card hequitable (!(col xi))
+        have hCcard : 2 ≤ C.card := by
+          have hCD : C.card = D.card := by
+            apply Finset.card_bij (fun y _ => (⟨y.1, y.2⟩ : Fibre d v S))
+            · intro y hy
+              simpa [C, D] using hy
+            · intro y₁ _ y₂ _ heq
+              exact Subtype.ext (congrArg Subtype.val heq)
+            · intro y hy
+              refine ⟨(⟨y.1, y.2⟩ : interfaceFibre d v S), ?_, ?_⟩
+              · simpa [C, D] using hy
+              · rfl
+          have hhalf' : 2 * C.card = Fintype.card (Fibre d v S) := by
+            calc
+              2 * C.card = 2 * D.card := congrArg (2 * ·) hCD
+              _ = Fintype.card (Fibre d v S) := by simpa [D] using hhalf
+          have hsourceThreeF : 3 ≤ Fintype.card (Fibre d v S) := by
+            rw [card_interfaceFibre_eq_fibre] at hsourceThree
+            exact hsourceThree
           omega
-        exact lt_of_lt_of_le (by simpa using Nat.lt_of_succ_le hCcard)
-          (Nat.mul_le_mul_right C.card hkpos)
-      obtain ⟨z, hz, hzbad⟩ := Finset.exists_mem_ne hNtwo bad
-      rw [connectorNeighborhood, Finset.mem_biUnion] at hz
-      obtain ⟨yi, hyiC, hz⟩ := hz
-      obtain ⟨hzN, hyz⟩ :=
-        mem_sSideConnectorTargets_spec yi.1 yi.2 hbS haS hav hbv hz
-      have hyiopp : col xi ≠ col yi := by
-        rw [hCcol yi hyiC]
-        exact Bool.self_ne_not _
-      have hypath : HasHamPath (fibreGraph d v S) xi ⟨yi.1, yi.2⟩ :=
-        hlace xi yi hyiopp
-      have hzT : z.neighborFinset v = T := by simpa [hTform] using hzN
-      exact ⟨yi.1, yi.2, ⟨z, hzT, hyz⟩, hypath, z, hzT, hyz, hzbad⟩
+        obtain ⟨y₁, hy₁, y₂, hy₂, hyne⟩ := Finset.one_lt_card.mp (by omega : 1 < C.card)
+        have target_exists (y : interfaceFibre d v S) :
+            (sSideConnectorTargets y.1 y.2 hbS haS hav hbv).Nonempty := by
+          have hlower := sSide_connector_degree_lower_bound y.1 y.2 hbS haS hav hbv
+          apply Finset.card_pos.mp
+          omega
+        have finish (y : interfaceFibre d v S) (hy : y ∈ C) (z : Realization d)
+            (hz : z ∈ sSideConnectorTargets y.1 y.2 hbS haS hav hbv) (hzbad : z ≠ bad) :
+            ∃ y : Realization d, ∃ hyS : y ∈ Fibre d v S,
+              IsConnectorSource d v T y ∧
+              HasHamPath (fibreGraph d v S) ⟨x, hxS⟩ ⟨y, hyS⟩ ∧
+              ∃ z : Realization d,
+                z.neighborFinset v = T ∧ (RealizationGraph d).Adj y z ∧ z ≠ bad := by
+          obtain ⟨hzN, hyz⟩ := mem_sSideConnectorTargets_spec y.1 y.2 hbS haS hav hbv hz
+          have hzT := hzN.trans hTform.symm
+          have hxy : col xi ≠ col y := by
+            rw [hCcol y hy]
+            exact Bool.self_ne_not _
+          exact ⟨y.1, y.2, ⟨z, hzT, hyz⟩, hlace xi y hxy, z, hzT, hyz, hzbad⟩
+        obtain ⟨z₁, hz₁⟩ := target_exists y₁
+        by_cases hz₁bad : z₁ = bad
+        · obtain ⟨z₂, hz₂⟩ := target_exists y₂
+          by_cases hz₂bad : z₂ = bad
+          · have hadj := connectorSources_adj_of_common_target hbS haS hav hbv y₁ y₂ hyne
+              (hz₁bad ▸ hz₁) (hz₂bad ▸ hz₂)
+            exact (hproper y₁ y₂ hadj ((hCcol y₁ hy₁).trans (hCcol y₂ hy₂).symm)).elim
+          · exact finish y₂ hy₂ z₂ hz₂ hz₂bad
+        · exact finish y₁ hy₁ z₁ hz₁ hz₁bad
 
 /-- The converse direction of the set-form Erdős–Gallai equality characterization used below. -/
 private theorem sum_degree_eq_of_clique_saturated
@@ -11176,6 +8772,7 @@ private theorem mainLineWitness_indecomposable :
 
 /-- The one-pass main-line hypotheses are jointly satisfiable. -/
 theorem mainLine_witness : MainLine (![3, 3, 3, 3, 2] : Fin 5 → ℕ) where
+  active := mainLineWitness_active
   indecomposable := mainLineWitness_indecomposable
   nonbipartite := mainLineWitness_nonbipartite
   notK3 := mainLineWitness_notK3
@@ -11498,6 +9095,7 @@ theorem yfw_indecomposable : ¬ TyshkevichDecomposable yfwD := by
 
 /-- **The exceptional branch is inhabited on the main line.** -/
 theorem yfw_mainLine : MainLine yfwD where
+  active := yfw_active
   indecomposable := yfw_indecomposable
   nonbipartite := yfw_nonbipartite
   notK3 := yfw_notK3
@@ -13508,9 +11106,14 @@ skipped.
 **What it rests on**, read off this declaration's own axiom trace rather than from memory:
 `flipGraph_connected` and `invariantFree_nonbip_has_triangle` (the companion paper),
 `barrus_theorem9_bipartite_iff_triangleFree` and `barrus_theorem9_bipartite_classification`
-(Barrus 2016 Theorem 9, two directions), `realizationGraph_preconnected` (Fulkerson–Hoffman–McAndrew),
-`erdos_gallai_sufficiency`, `invariantPosition_forces_block` (Brualdi, *Combinatorial Matrix Classes*
-Theorem 3.4.1). The finite five-vertex colouring check is carried by kernel reduction.
+(Barrus 2016 Theorem 9, two directions).
+These are four cited axioms. A fifth, `invariantPosition_forces_block` (Brualdi, *Combinatorial
+Matrix Classes* Theorem 3.4.1), became a theorem on 2026-12-12, proved in `InvariantBlock.lean`. In v4 (2026-10-29) the shared-target proofs of `ord` and `obi` removed
+the dependency on `realizationGraph_preconnected`, which survives in InterfaceSaturation only for the
+version-of-record tree `RealizationGraph`, and the first-return walk proof of
+`lemma_8_3b_one_sided_bound` removed the dependency on the Erdős–Gallai sufficiency axiom, which was
+then deleted.
+The finite five-vertex coloring check is carried by kernel reduction.
 
 **This docstring previously named Schvöllner–Pastine**, which stopped being a dependency when §4 was
 proved directly rather than cited, and claimed an adversary-and-computation status the declaration
@@ -13538,17 +11141,31 @@ theorem realizationGraph_maximally_hamiltonian {V : Type u} [Fintype V] [Decidab
     · exact theorem_one e ((barrus_theorem9_bipartite_iff_triangleFree e).mp hbip)
     by_cases hdec : TyshkevichDecomposable e
     · exact isMH_of_tyshkevichDecomposable_of_IH hdec smallerIH
-    by_cases hnotK3 : NotK3Base e
-    · apply mainLine_MH_of_IH
-      · refine ⟨hdec, ?_, hnotK3⟩
-        intro hcolorable
-        obtain ⟨coloring⟩ := hcolorable
-        apply hbip
-        refine ⟨fun G => finTwoEquiv (coloring G), ?_⟩
-        intro G H hGH hsame
-        exact coloring.valid hGH (finTwoEquiv.injective hsame)
-      · exact smallerIH
-    · exact k3Base_maximally_hamiltonian hbip hnotK3
+    by_cases hactive : Active e
+    · by_cases hnotK3 : NotK3Base e
+      · apply mainLine_MH_of_IH
+        · refine ⟨hactive, hdec, ?_, hnotK3⟩
+          intro hcolorable
+          obtain ⟨coloring⟩ := hcolorable
+          apply hbip
+          refine ⟨fun G => finTwoEquiv (coloring G), ?_⟩
+          intro G H hGH hsame
+          exact coloring.valid hGH (finTwoEquiv.injective hsame)
+        · exact smallerIH
+      · exact k3Base_maximally_hamiltonian hbip hnotK3
+    · let G₀ : Realization e := Classical.choice hgraphical
+      simp only [Active, not_forall] at hactive
+      obtain ⟨v, hv⟩ := hactive
+      let S := G₀.neighborFinset v
+      have hS : ∀ G : Realization e, G.neighborFinset v = S := by
+        intro G
+        by_contra hne
+        apply hv
+        exact ⟨S, G.neighborFinset v, fun h => hne h.symm, ⟨G₀, rfl⟩, ⟨G, rfl⟩⟩
+      obtain ⟨iso⟩ := realizationGraph_iso_of_inactive hgraphical hS
+      have hlt : Fintype.card {x : W // x ≠ v} < Fintype.card W :=
+        Fintype.card_subtype_lt (p := fun x : W => x ≠ v) (x := v) (by simp)
+      exact isMH_iso iso (smallerIH _ (residualDegree e v S) hlt)
   · refine Or.inl ?_
     intro G _ _
     exact (hgraphical ⟨G⟩).elim
@@ -13588,14 +11205,14 @@ theorem realizationGraph_homogeneously_traceable {V : Type u} [Fintype V] [Decid
 
 /-- **The residual case that the one-pass assembly actually proves** (`SEC_ASSEMBLY.md` §10.2–10.3).
 
-§10.1 splits into four branches: bipartite (Theorem 3.1, by classification),
-Tyshkevich-decomposable (Corollary 4.3, propagating from factors with fewer ground vertices), the
-`K₃` base graph (directly), and this one — `d` indecomposable, non-bipartite, and not `K₃`, which
-is exactly `MainLine d`.
+§10.1 splits into five branches: bipartite (Theorem 3.1, by classification), Tyshkevich-decomposable
+(Corollary 4.3, propagating from factors with fewer ground vertices), some inactive vertex (the
+reduction `G(d) ≅ G(d*)`), the `K₃` base graph (directly), and this one — `d` active, indecomposable,
+non-bipartite, and not `K₃`, which is exactly `MainLine d`.
 
-Separating this from `realizationGraph_maximally_hamiltonian` is deliberate: the other three branches
-are handled by classification, decomposition, or the base case, while THIS is where
-`separator_buffer`, `sbPlus`, `qstar` and `ord` are consumed.
+Separating this from `realizationGraph_maximally_hamiltonian` is deliberate: the four other branches
+are reductions to strictly smaller grounds, while THIS is where `separator_buffer`, `sbPlus`, `qstar`
+and `ord` are consumed.
 
 **Its axiom trace is NOT sharper than the main theorem's, and cannot be.** The docstring claimed
 otherwise until 2026-08-19, when an adversary measured the two and found them byte-identical. The

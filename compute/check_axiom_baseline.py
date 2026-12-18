@@ -76,7 +76,15 @@ else:
 FOUNDATIONS = {"propext", "Classical.choice", "Quot.sound"}
 
 # The strata, by the count each is declared to have in the generator's header.
-EXPECT = {"A": 25, "B": 90, "C": 0}   # 2026-08-27: B 89 -> 90, realizationGraph_homogeneously_traceable
+EXPECT = {"A": 24, "B": 76, "C": 0}   # 2026-12-12: B 75 -> 76 -- `invariantPosition_forces_block` is now a THEOREM
+                                      #   (InvariantBlock.lean) and is traced, so the surface is 100 and the cited set FOUR.
+                                      # 2026-10-29 (v4, Lean wave 5): A 25 -> 24, B 91 -> 75 -- seventeen declarations
+                                      #   of retired routes (5.7/5.8 chain, L1, EG slack, 8.3b-d old, triangle 4-or-5) taken
+                                      #   OFF the audited surface, none in the closure of the main theorem or a numbered carrier
+                                      #   (compute/v4_gauntlet/lean_wave5/REPORT.md, Step 1).
+                                      # 2026-09-19: B 90 -> 91, C back to 0 -- tyshkevichComposes_iff_decomposable
+                                      #   ((DEC)) was stated open in the morning and proved the same day
+                                      # 2026-08-27: B 89 -> 90, realizationGraph_homogeneously_traceable
                                       # ADDED -- Corollary 10.2, the one numbered result of
                                       # sections 3-10 that section 11.1 had to except.
                                       # 2026-08-25: B 90 -> 89, lemma_5_7c_common_neighborhood_isClique
@@ -113,14 +121,19 @@ EXPECT_CITED = {
     # most one realization, and graphical gives at least one.  It cost nothing to derive because
     # the connectivity axiom was already on the surface -- so the paper loses a SOURCE
     # (Mahadev-Peled) rather than merely an entry.
-    "Brualdi.RealizationGraph.realizationGraph_preconnected",
+    # RETIRED 2026-10-29 (v4): `realizationGraph_preconnected` (Fulkerson-Hoffman-McAndrew).  Lean wave 1
+    # removed it from the main theorem; wave 5 took its last charging declarations (Theorems 5.7/5.8,
+    # L1) off the audited surface.  The axiom itself SURVIVES in InterfaceSaturation.lean, because the
+    # version-of-record tree RealizationGraphV2 uses the 5.7/5.8 chain (Jeff, 09-18: not to be deleted).
     # Seventh, Jeff's call 2026-08-18: the SUFFICIENCY direction of Erdős–Gallai, which
     # §8.2 of the manuscript already states as a known theorem with this citation.
-    "Brualdi.RealizationGraph.SBPlusOrd.erdos_gallai_sufficiency",
+    # RETIRED 2026-10-29 (v4): `erdos_gallai_sufficiency`.  Lean wave 3 proved Lemma 8.3b by the
+    # first-return walk; wave 5 DELETED the axiom and the slack machinery that used it.
     # Eighth and ninth, 2026-08-19, both classical and both inside the standing policy.
-    # Brualdi, Combinatorial Matrix Classes (2006) Thm 3.4.1 p.63 + consequence p.65
-    # (Ryser/Haber/Chen): an invariant position forces the block decomposition.
-    "Brualdi.RealizationGraph.SBPlusOrd.invariantPosition_forces_block",
+    # RETIRED 2026-12-12: `invariantPosition_forces_block` (Brualdi, Combinatorial Matrix Classes
+    # Thm 3.4.1, Ryser/Haber/Chen) is now a THEOREM, proved on the foundations alone in
+    # InvariantBlock.lean by a reachability argument, statement byte-identical to the axiom.
+    # Manuscript section 6.4 proves the same step on the page.  The cited set is FOUR.
     # Barrus 2016 Thm 9, (a)<=>(b).  NOT a new source -- the same theorem already carries
     # barrus_theorem9_triangle_free_classification; this is a second direction of it.
     "Brualdi.RealizationGraph.barrus_theorem9_bipartite_iff_triangleFree",
@@ -139,6 +152,24 @@ EXPECT_CITED = {
     # would go down rather than up.  Not attempted yet.
     "Brualdi.RealizationGraph.barrus_theorem9_bipartite_classification",
 }
+
+# THE MAIN THEOREM'S OWN EXPECTED TRACE -- six, not seven, since v4 (2026-10-29).  Lean wave 1 re-proved
+# `ord` and `obi` (manuscript 9.1, 9.2) by the shared-target route, so they no longer reach Theorems
+# 5.7/5.8, and those were the main theorem's only route to `realizationGraph_preconnected`.  Measured,
+# not assumed: `ord` and `obi` now trace to the three foundations alone, and the main theorem to the
+# six below (compute/v4_gauntlet/lean_wave1/dependency_final.log).  The UNION above stays at seven while
+# the retired 5.7/5.8 declarations and `L1` remain in the tree; a new or vanished axiom in either set
+# is still a failure, which is the point.  Changed deliberately, with the manuscript's §10.4 and §11.1
+# to follow in step -- not to make a red gate green.
+# FIVE since Lean wave 3 (2026-10-29).  `lemma_8_3e_one_sided_bound` (renamed `lemma_8_3b_one_sided_bound` in wave 4; manuscript Lemma 8.3b) is now
+# proved by the first-return alternating walk (AlternatingWalk.lean + SBPlusOrd), statement byte-identical,
+# and traces to the three foundations alone; 8.3f, Theorem 8.3 and the main theorem no longer reach
+# `exists_neg_slack_of_not_graphical`, the axiom's single invocation site.  Measured by the wave-3
+# closure audit and `#print axioms` (compute/v4_gauntlet/lean_wave3/REPORT.md), and re-run by the lead.
+# The UNION stays seven while `exists_neg_slack_of_not_graphical` (still printed by AxiomBaseline.lean)
+# and the retired 5.7/5.8 chain remain in the tree.  Manuscript §10.4 already says five; §11.1 follows.
+# Since Lean wave 5 (2026-10-29) the union EQUALS the main theorem's trace again: five.
+EXPECT_MAIN = set(EXPECT_CITED)
 
 
 def run_generator():
@@ -217,6 +248,11 @@ def open_declarations_audit(named):
     return problems
 
 
+# ⚠ THERE WERE TWO `MODULE_SIZES` DEFINITIONS IN THIS FILE UNTIL 2026-09-10, this one and a second
+# copy about ninety lines below.  Python kept the LATER one, so the earlier block -- the one
+# carrying the whole history of the count -- was dead, and an edit to it changed nothing while
+# looking exactly like a fix.  That was found when the 284 -> 223 update did not take.  A gate with
+# a duplicated constant does not gate; the duplicate is deleted and this is the only definition.
 MODULE_SIZES = {
     # SEC_COMPUTATION.md 11.1 says Section 7 is "proved in a module of N declarations".  That
     # number was hand-counted and sat in the very subsection whose opening sentence promises the
@@ -224,9 +260,21 @@ MODULE_SIZES = {
     # the exact failure this file's own header records for its stratum sizes (stale 08-18 to 08-20).
     # It is asserted here now.  If you add a declaration to QStar.lean, this fails and the
     # manuscript sentence has to move with it.  That is the point.
+    # 223 -> 227 on 2026-09-18: Lemma 7.12 gained public statements of its own -- both singleton
+    # orientations and both arm clauses -- so that §11.1's 'every numbered result ... with no
+    # exceptions' is true of it.  The gate fired on each addition before the manuscript moved, so that §11.1's
+    # 'every numbered result ... with no exceptions' is true of it.  The gate fired on the added
+    # declaration before the manuscript sentence was touched, which is what it exists for.
     # 279 -> 284 on 2026-08-24: Lemma 7.10's arm-exchange clause got its five declarations, closing
     # the gap the blind back-translation found.  The gate did exactly what it exists for.
-    "QStar.lean": 284,
+    # 284 -> 223 on 2026-09-10: Section 7 was rewritten to prove all four regimes of the splitting
+    # element directly, so the complement-reversal duality left the paper and the Lean together.
+    # 68 declarations deleted (the duality block, the ground-index bridge that existed only because
+    # dualElem needs Fin n, not_crossingFailure_fin, and the two orientation-specific singleton
+    # lemmas), 7 added (one uniform singleton lemma, the two direct regimes, and the collection step
+    # extracted from cliqueSum_of_crossingFailure_at_k_of_barred_singletons).  Net -61.
+    # The gate caught this the moment the module changed, which is again the point.
+    "QStar.lean": 227,
 }
 
 # LEADING ATTRIBUTES, fixed 2026-08-23 -- TWICE, and the second time is the instructive one.
@@ -303,15 +351,6 @@ def open_declarations_audit(named):
     return problems
 
 
-MODULE_SIZES = {
-    # SEC_COMPUTATION.md 11.1 says Section 7 is "proved in a module of N declarations".  That
-    # number was hand-counted and sat in the very subsection whose opening sentence promises the
-    # counts are "produced by a gate rather than by hand" -- so it could drift silently, which is
-    # the exact failure this file's own header records for its stratum sizes (stale 08-18 to 08-20).
-    # It is asserted here now.  If you add a declaration to QStar.lean, this fails and the
-    # manuscript sentence has to move with it.  That is the point.
-    "QStar.lean": 284,
-}
 
 def module_size_audit():
     """Declaration counts the manuscript quotes, checked against the modules."""
@@ -443,12 +482,12 @@ def main():
         fail.append(f"the main theorem {MAIN} was not traced at all")
     else:
         own = got[MAIN] - FOUNDATIONS - {"sorryAx"}
-        if own != EXPECT_CITED:
-            for ax in sorted(own - EXPECT_CITED):
+        if own != EXPECT_MAIN:
+            for ax in sorted(own - EXPECT_MAIN):
                 fail.append(f"the MAIN THEOREM's own trace carries unexpected {ax}")
-            for ax in sorted(EXPECT_CITED - own):
+            for ax in sorted(EXPECT_MAIN - own):
                 fail.append(f"the MAIN THEOREM's own trace is MISSING expected {ax} -- "
-                            f"the seven are no longer its trace, only the union's")
+                            f"EXPECT_MAIN is no longer its trace")
         if "sorryAx" in got[MAIN]:
             fail.append("the MAIN THEOREM carries sorryAx")
 
@@ -472,7 +511,40 @@ def main():
     # that and failed on a clean tree.  (Found by running it, minutes after an adversary found the
     # opposite error in the version before.)
     srcdir = MODULES
-    newest_src = max((f.stat().st_mtime for f in srcdir.glob("*.lean")), default=0.0)
+
+    def _import_closure(root: Path) -> set:
+        """Every `*.lean` of this directory that `root` is TRANSITIVELY BUILT FROM, plus itself.
+
+        ⚠ 2026-09-19: this replaced `srcdir.glob("*.lean")`.  The glob rested on the assumption
+        recorded above -- "SBPlusOrd imports every other module of this directory" -- which held when
+        it was written and stops holding the moment anyone adds a module SBPlusOrd does not import.
+        Then the bound is unreachable: nothing will ever rebuild `SBPlusOrd` after the new file, so
+        the gate fails forever, and its message ("a source it is built from") is FALSE, because the
+        new file is not one.  That is not hypothetical -- it is why `TightUnion.lean` was exiled to a
+        sandbox directory on 2026-09-05, and the V1/V2 confusion that cost the lane a fortnight grew
+        out of that exile.  The closure is what the message always claimed to compare against.
+
+        Only lines beginning `import ` at column 0 count, so a mention inside an indented docstring
+        is not read as a dependency.
+        """
+        seen, stack = set(), [root]
+        while stack:
+            f = stack.pop()
+            if f in seen or not f.exists():
+                continue
+            seen.add(f)
+            for line in f.read_text(encoding="utf-8").splitlines():
+                if not line.startswith("import "):
+                    continue
+                mod = line[len("import "):].strip()
+                pre = "BrualdiLean.RealizationGraph."
+                if mod.startswith(pre):
+                    stack.append(srcdir / (mod[len(pre):].replace(".", "/") + ".lean"))
+        return seen
+
+    closure = _import_closure(srcdir / "SBPlusOrd.lean")
+    newest_src = max((f.stat().st_mtime for f in closure), default=0.0)
+    print(f"staleness bound     : newest of {len(closure)} modules in SBPlusOrd's import closure")
     bounds = {"RealizationGraph/SBPlusOrd": newest_src,
               "RealizationGraph/QStar": (srcdir / "QStar.lean").stat().st_mtime}
     for rel, bound in bounds.items():

@@ -19,24 +19,25 @@ inventory is whatever survives subtracting {propext, Classical.choice, Quot.soun
 list.  Per `_coord/BULLETIN_2026-07-30_NEW_LANES.md` §1.3 this is read off declarations, never off
 module sources, in either direction.
 
-## COUNTS TO ASSERT — 115 declarations in three strata, which are NEVER summed
+## COUNTS TO ASSERT — 100 declarations in three strata, which are NEVER summed
 
-    PART A  proved, §1-§4 and the engines                25   0 sorryAx
-    PART B  proved, §1b / §4 / §5 / §6 / §7 / §8 / §9    90   0 sorryAx
+    PART A  proved, §1-§4 and the engines                24   0 sorryAx
+    PART B  proved, §1b / §4 / §5 / §6 / §7 / §8 / §9    76   0 sorryAx
     PART C  OPEN                                          0   every one carries sorryAx
 
 The figures above were STALE from 2026-08-18 to 2026-08-20, reading 28/81/0 against an enforced
 28/84/0.  Nothing failed, because the enforced numbers live in `check_axiom_baseline.py` and this
 comment is prose -- which is exactly the drift this file exists to prevent, one level up.
 
-The strata are separate because `SEC_COMPUTATION.md` §11.4 reports them separately and says
-explicitly that they are never added together.  A single number over all 90 would be the exact claim
+The strata are separate because `SEC_COMPUTATION.md` reports them separately and says explicitly
+that they are never added together.  §11.1 prints the combined total 100 as an audited-declaration
+count, which is a different claim and not a sum of the strata.  A single number over all 90 would be the exact claim
 this lane has spent two days refusing to make.
 
 These counts are ENFORCED, not documented: `compute/check_axiom_baseline.py` runs this generator,
 parses the traces, and fails on a wrong stratum size, a `sorryAx` in Part A or B, a Part C
 declaration that has stopped carrying one, a named declaration that was not traced at all, or a
-cited axiom outside the expected six.  The counts above were wrong when first written and that
+cited axiom outside the expected five (seven until v4, 2026-10-29).  The counts above were wrong when first written and that
 checker is what caught them.
 
 ## ⚠ WHY PART B EXISTS — the failure it was written to end (2026-08-18)
@@ -64,6 +65,7 @@ Part B, and one that never printed it was never open.  Note the converse trap re
 as *"does not depend on any axioms"*, cleaner than a real theorem.  There are none in this tree; if
 one is ever reintroduced, this file will report it as PROVED and be wrong.
 -/
+import Realization.Composition
 import Realization.TheoremOne
 import Realization.SequelWave1
 import Realization.SeparatorTheorem
@@ -116,8 +118,6 @@ import Realization.SBPlusOrd
   Brualdi.RealizationGraph.SeparatorTheorem.residual_capacitySeparator_part3_no_internal_separator
 #print axioms Brualdi.RealizationGraph.SeparatorTheorem.capacitySeparator_part3_no_internal_separator
 
--- Sub-claim L1, layer capacity (the two cited axioms live in this module)
-#print axioms Brualdi.RealizationGraph.L1
 
 -- Layered base: the proved k = 2 case and the recorded TS step
 #print axioms Brualdi.Ledger.layeredBase_two_blocks
@@ -149,43 +149,13 @@ import Realization.SBPlusOrd
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.quotientIsoExchange
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.quotient_qstar
 
--- §5.4, the twin/constancy chain proved overnight 2026-08-17/18.
--- `corollary_5_7c_twins_constant` keeps preconnectedness as an explicit HYPOTHESIS, so it traces to
--- foundations alone; the axiom is charged exactly once, below, and stays legible at every call site.
-#print axioms Brualdi.RealizationGraph.twins_iff_interfaceWitnessCount_eq_zero
-#print axioms Brualdi.RealizationGraph.lemma_5_7c_twin_invariant_along_edge
-#print axioms Brualdi.RealizationGraph.corollary_5_7c_twins_constant
 #print axioms Brualdi.RealizationGraph.card_sSideConnectorTargets_eq_interfaceWitnessCount
 
 -- Manuscript Lemma 5.1.  Two false versions of this preceded the true one, both because
 -- `residualDegree` uses TRUNCATED natural subtraction; see the handoff's §F.
 #print axioms Brualdi.RealizationGraph.fibreDeleteIso
 
--- Theorem 5.7, which is where the sixth cited axiom `realizationGraph_preconnected`
--- (Fulkerson-Hoffman-McAndrew 1965, Jeff's call 2026-08-17) is INVOKED -- once, at
--- `InterfaceSaturation.lean:1407`, and nowhere else in the tree.
---
--- ⚠ CORRECTED 2026-08-18, hours after this line was first written the wrong way.  It said Theorem
--- 5.7 was "the only declaration that charges" the axiom and that a second printing it would mean the
--- axiom was being invoked somewhere it was not charged.  **That would have been a false alarm.**
--- `#print axioms` reports the TRANSITIVE trace, so every consequence of Theorem 5.7 prints the axiom
--- too -- `theorem_5_8_exact_color_expansion` already does, correctly, because it consumes 5.7.
--- "Charged once" is a claim about INVOCATION SITES, which is checked by grepping the axiom's name in
--- the sources; it is not a claim about traces, and the two must not be conflated.  The property Jeff
--- asked to preserve is the invocation one: `corollary_5_7c_twins_constant` keeps preconnectedness as
--- an explicit hypothesis, so the dependency stays legible at every call site.
-#print axioms Brualdi.RealizationGraph.theorem_5_7_cross_degree
 
--- The rest of §5's proved surface, added 2026-08-18 when a manuscript-to-Lean sweep found it was
--- missing: Lemma 5.7a, the three names carrying the vicinal trichotomy (manuscript Lemma 5.7b), and
--- Theorem 5.8.  This is the SAME stale-in-scope failure recorded in the header, one section further
--- in: Part B was built from the overnight §5.4 chain rather than from §5, so proved declarations
--- sat outside the audit.
-#print axioms Brualdi.RealizationGraph.lemma_5_7a
-#print axioms Brualdi.RealizationGraph.interfaceWitnessCount_eq_degree_sub_of_gt
-#print axioms Brualdi.RealizationGraph.interfaceWitnessCount_le_one_of_degree_eq
-#print axioms Brualdi.RealizationGraph.interfaceWitnessCount_eq_zero_of_lt
-#print axioms Brualdi.RealizationGraph.theorem_5_8_exact_color_expansion
 
 -- Theorem 5.4, and the relabelling transport §8 consumes.
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.quotient_adjacency
@@ -239,8 +209,6 @@ import Realization.SBPlusOrd
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.isClique_of_sum_degree_eq
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.card_highDegree_le_succ_degree
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.exists_topBlock
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.erdosGallaiSlack_eq_of_topBlock
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.erdosGallaiSlack_nonneg_of_graphical
 
 -- Phase 1 of the formalization plan, 2026-08-18: `MainLine.indecomposable` now carries the REAL
 -- Tyshkevich predicate rather than the `NoErdosGallaiEquality` stand-in, which was measured to be
@@ -277,7 +245,6 @@ import Realization.SBPlusOrd
 -- the |D| >= 4 lower bound.  Two of `separator_buffer`'s four arguments; §6.3's case table and
 -- §6.4's split branch remain.
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.triangle_switches_share_two
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.triangle_support_card_four_or_five
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.differenceSupport_card_ge_four
 
 -- Lemma 8.6, PROVED 2026-08-18: no three pivots are exceptional for the same pair.  ⚠ Its
@@ -304,26 +271,20 @@ import Realization.SBPlusOrd
 -- development -- and Jeff's call was to cite it.  8.3f and Theorem 8.3 followed at once.  These
 -- three are the only declarations that charge `erdos_gallai_sufficiency`, and they charge it
 -- transitively through the single invocation site inside `exists_neg_slack_of_not_graphical`.
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3e_one_sided_bound
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3f_complementation
+#print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3b_one_sided_bound
+#print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3c_complementation
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.theorem_8_3_middle_degrees
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.exists_neg_slack_of_not_graphical
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.pos_degree_of_mem_realizable
 
--- §8.2's proved numerical layer.  8.3d joined it 2026-08-18: four steps, its Step 3 input supplied
--- by §8.2.1's `card_highDegree_le_succ_degree`, and every step verified numerically over 1,227
--- four-corner configurations through order 10 before the wave was dispatched.
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3d_lower_witness_propagation
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3a_strict_outer_gaps
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3b_slack_identities
-#print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3c_agreement_above_pivot
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.hasNonBipartiteFibre_of_degree_eq
 
 -- §8.1′ / §8.4, closed 2026-08-18: the order-free forced-pair statement and the fact that all yFamily
 -- pivots have the same degree.  Both are the last inputs used by `atMostTwoExceptional`.
 
 /-
-   PART B — the §6.4 bridge, added 2026-08-19.  9 declarations.
+   PART B — the §6.4 bridge, added 2026-08-19.  10 declarations since 2026-12-12, when
+   `invariantPosition_forces_block` stopped being a cited axiom and became a traced theorem.
 
    The clause "indecomposability removes the invariant-position product factors" is three
    transports, not one.  Two of them are here.  The third — that `G(d)` IS the interchange graph of
@@ -339,6 +300,7 @@ import Realization.SBPlusOrd
 -- made the declared strata sum to one more than the distinct declarations traced, so the gate's own
 -- two headline numbers did not reconcile.  It keeps its entry above, with the comment that explains
 -- what it is for.
+#print axioms Brualdi.RealizationGraph.SBPlusOrd.invariantPosition_forces_block
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.cellVaries_of_tyshkevichIndecomposable
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.hasNonBipartiteFibre_of_fibreNonbip
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.hasNonBipartiteFibre_of_patternFibreNonbip
@@ -501,6 +463,13 @@ import Realization.SBPlusOrd
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.realizationGraph_complementIso
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.triangle_of_induced_chair
 #print axioms Brualdi.RealizationGraph.SBPlusOrd.triangle_of_induced_kite
+
+-- (DEC) of manuscript §4.2: the composition form of Tyshkevich decomposability agrees with the
+-- realization-wise form the development carries.  STATED 2026-09-19 and PROVED the same day, on the
+-- foundations alone -- it charges no cited axiom.  It spent a few hours in Part C, and the gate is
+-- what moved it: a Part C line that stops printing `sorryAx` fails until it is relocated here.
+-- With this proved, §11.1 carries no exception.
+#print axioms Brualdi.RealizationGraph.Composition.tyshkevichComposes_iff_decomposable
 
 /- ======================================================================
    PART C — THE OPEN SURFACE.  No declarations currently remain here.

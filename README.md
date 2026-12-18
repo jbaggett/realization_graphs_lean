@@ -1,8 +1,10 @@
 # Maximal Hamiltonicity of realization graphs of degree sequences — Lean 4 formalization
 
-This repository is the machine-checked companion to the paper of the same title. It contains the Lean
-4 development, the gates that audit it, and the programs behind the computational figures the paper
-reports.
+This repository is the machine-checked companion to the paper of the same title,
+[arXiv:2609.08007](https://arxiv.org/abs/2609.08007). It contains the Lean 4 development, the gates
+that audit it, and the programs behind the computational figures the paper reports. The paper has
+been revised since it was first posted; **"Which version of the paper this is" below says which tag
+goes with which posted version, and you want a tag rather than the branch tip.**
 
 The realization graph `G(d)` of a graphical degree sequence `d` has the labeled realizations of `d`
 as its vertices, two joined when they differ by a 2-switch. The paper proves that `G(d)` is always
@@ -18,6 +20,35 @@ exactly when `d` is not graphical, so the ungraphical case holds with an empty v
 `IsMaximallyHamiltonianRealizationGraph d` unfolds to `IsMH (RealizationGraph d)`, where `IsMH` is
 *Hamilton-connected, or there is a proper surjective 2-coloring for which the graph is
 Hamilton-laceable*. Hamilton paths are mathlib's `SimpleGraph.Walk.IsHamiltonian`.
+
+## Which version of the paper this is
+
+arXiv keeps every posted version permanently downloadable, so each one has an immutable tag here.
+**The tag, not the branch tip, is what a given version of the paper describes.**
+
+| paper | tag |
+|---|---|
+| arXiv:2609.08007v1, posted 2026-09-07 | `arxiv-v1` |
+| arXiv:2609.08007v2 | `arxiv-v2` |
+
+**If you arrived from v1, check out `arxiv-v1`.** The revision is not confined to prose. Lemma 8.3d
+of v1 propagated a lower Erdős–Gallai witness upward, and is proved at that tag by the tight-union
+argument of `Realization/TightUnion.lean`, consumed in `Realization/SBPlusOrd.lean` as
+`lemma_8_3d_lower_witness_propagation`. That lemma was retired on 2026-10-29 and has no counterpart
+in v2: the one-sided bound that replaced it is v2's Lemma 8.3b, proved by an alternating walk in
+`Realization/AlternatingWalk.lean`. So a v1 reader who searches the branch tip for 8.3d finds
+nothing, and a v2 reader who searches `arxiv-v1` for the alternating walk finds nothing. Neither
+absence is a gap in the development; each is the other version's development.
+
+The same revision is why the two tags assume different things from the literature. The count in
+"What is assumed" below is the count for the version this tag belongs to, and it went down rather
+than up — the alternating-walk proof of Lemma 8.3b discharged the Erdős–Gallai sufficiency axiom
+that v1's Lemma 8.3d needed.
+
+A tag records the state that accompanied a posting. It is **not** a promise that the state still
+compiles: `lean-toolchain` and `lakefile.toml` pin the toolchain and the dependencies, but mathlib's
+prebuilt cache for an older commit may stop being fetchable, and `arxiv-v1` is pinned to a mathlib of
+August 2026. Build the tag you need and expect an older one to cost a source build of mathlib.
 
 ## Building
 
@@ -43,12 +74,18 @@ python3 compute/check_axiom_baseline.py
 ```
 
 ```
-declarations traced : 115
+staleness bound     : newest of 1 modules in SBPlusOrd's import closure
+declarations traced : 100
+module-size audit   : clean
+doc-comment audit   : clean
 open-declaration audit: clean
-strata              : A=25 proved, B=90 proved, C=0 open   (NEVER summed)
-cited axioms        : 7
+strata              : A=24 proved, B=76 proved, C=0 open   (NEVER summed)
+cited axioms        : 4
 RESULT: PASS — the surface is what the generator says it is.
 ```
+
+between those last two lines the gate names each cited axiom and every declaration that charges it,
+which is thirty-odd lines and is the part worth reading.
 
 The three strata are reported separately and are never summed. The gate fails on any of six
 conditions: a wrong stratum count; a `sorry` anywhere in the audited surface; a declaration named but
@@ -60,30 +97,49 @@ python3 compute/check_qstar_note_axioms.py
 ```
 
 checks the paper's other claim about the kernel — that Section 7's development charges no cited axiom
-of any kind — over all 46 of its declarations. Both gates print their expected output above; pinned
+of any kind — over all 34 of its declarations. Both gates print their expected output above; pinned
 runs are in `results/`.
 
 ## What is assumed
 
-Seven results are taken from the literature as axioms. Everything else in the development is proved
-from Lean's foundations (`propext`, `Classical.choice`, `Quot.sound`). There is no `sorry` and no
-compiled-evaluation certificate on the audited surface.
+**Four results are taken from the literature** on the audited surface. Everything else in the
+development is proved from Lean's foundations (`propext`, `Classical.choice`, `Quot.sound`). There is
+no `sorry` and no compiled-evaluation certificate on that surface.
 
-| | declaration | source |
-|---|---|---|
-| A1 | `barrus_theorem9_bipartite_iff_triangleFree` | Barrus 2016, Theorem 9 (a)⟺(b) |
-| A2 | `barrus_theorem9_bipartite_classification` | Barrus 2016, Theorem 9 (a)⟹(c) |
-| A3 | `realizationGraph_preconnected` | Fulkerson, Hoffman and McAndrew 1965, Theorem 5.2 |
-| A4 | `SBPlusOrd.erdos_gallai_sufficiency` | Erdős and Gallai 1960, (1.2) |
-| A5 | `SBPlusOrd.invariantPosition_forces_block` | Brualdi 2006, Theorem 3.4.1 |
-| A6 | `Ledger.flipGraph_connected` | Ryser 1957, Theorem 3.1 |
-| A7 | `Ledger.invariantFree_nonbip_has_triangle` | Brualdi 2006, Theorem 6.3.4 |
+| | declaration | source | declared in |
+|---|---|---|---|
+| A1 | `barrus_theorem9_bipartite_iff_triangleFree` | Barrus 2016, Theorem 9 (a)⟺(b) | `Realization/TheoremOne.lean` |
+| A2 | `barrus_theorem9_bipartite_classification` | Barrus 2016, Theorem 9 (a)⟹(c) | `Realization/TheoremOne.lean` |
+| A6 | `Ledger.flipGraph_connected` | Ryser 1957, Theorem 3.1 | the pinned dependency |
+| A7 | `Ledger.invariantFree_nonbip_has_triangle` | Brualdi 2006, Theorem 6.3.4 | the pinned dependency |
 
-Three encodings differ from their sources in ways a reader should not have to discover:
+The labels are v1's, kept so that the three which left can be named. **At `arxiv-v1` there were seven,
+and the v1 paper says seven.** None of the three went by being dropped from an audit:
 
-- **A4.** The source ranges its index over `1, …, n−1`; the axiom quantifies over all
-  `t ≤ Fintype.card W`. The axiom therefore assumes more than the source provides — a burden on the
-  caller, never a stronger conclusion.
+- **A4**, `SBPlusOrd.erdos_gallai_sufficiency` (Erdős and Gallai 1960, (1.2)). The first-return walk
+  proof of `lemma_8_3b_one_sided_bound` removed the dependency, and the axiom was then **deleted** —
+  it occurs nowhere in this repository. Its encoding had been the loosest of the seven: the source
+  ranges its index over `1, …, n−1` and the axiom quantified over all `t ≤ Fintype.card W`, assuming
+  more than the source provides. That was a burden on the caller rather than a stronger conclusion,
+  and it is now moot.
+- **A5**, `SBPlusOrd.invariantPosition_forces_block` (Brualdi 2006, Theorem 3.4.1). **Became a theorem
+  on 2026-12-12**, proved in `Realization/InvariantBlock.lean` as
+  `invariantPosition_forces_block_proved`. The name survives at `SBPlusOrd.lean:763` with the same
+  statement, so no caller changed; it is simply no longer an axiom.
+- **A3**, `realizationGraph_preconnected` (Fulkerson, Hoffman and McAndrew 1965, Theorem 5.2). The
+  shared-target proofs of `ord` and `obi` removed the dependency in v4. **It is still declared**, at
+  `Realization/InterfaceSaturation.lean:1211`, and is still reached from `InterfaceSaturation.lean`
+  and `LayerCapacity.lean` — but nothing on the main theorem's cone reaches those, so it is not
+  charged.
+
+So `grep "^axiom " Realization/*.lean` returns **three**, which is neither four nor seven, and no
+number here is wrong. Two of the four charged axioms (A6, A7) are declared in the pinned dependency
+rather than in this repository, and A3 is declared here without being charged. The figure the paper
+claims, and the only one `check_axiom_baseline.py` asserts, is what the main theorem's axiom trace
+actually charges: four, with the charging declarations named.
+
+Two encodings of what remains differ from their sources in ways a reader should not have to discover:
+
 - **A3.** The applicable result is Theorem 5.2 of that paper, for ordinary graphs, not the general
   Theorem 4.1, whose even-set hypothesis their Section 5 discharges in the all-capacities-one case.
 - **A2.** Barrus's Theorem 9 (a)⟹(c) requires a graphicality hypothesis and is false without it. The
@@ -97,7 +153,7 @@ relation, so the readings agree — but that argument is made on paper and is no
 ## Repository layout
 
 ```
-Realization/      the 25 modules of this paper
+Realization/      the 28 modules of this paper
 compute/          the audit gates and the programs behind the paper's computational figures
 results/          pinned outputs of both
 lakefile.toml     one library target; a pinned dependency on the companion development
@@ -110,7 +166,7 @@ remain in `Brualdi.RealizationGraph.*` as the paper names them.
 
 That dependency is the Lean development of *Interchange graphs of (0,1)-matrices are maximally
 Hamiltonian* (arXiv:2607.13165), pinned at the tag `realization-dep-v1`, which marks the state this
-paper was verified against. The import closure is 43 modules: 25 here and 18 from that development.
+paper was verified against. The import closure is 46 modules: 28 here and 18 from that development.
 
 ## The programs behind the paper's figures
 
@@ -173,9 +229,10 @@ literally true, saying so is the difference between a verification artifact and 
 
 ### The audited surface is not the main theorem's cone
 
-`biregular_matching` and three related declarations in `InterfaceSaturation.lean` are among the 115
+`biregular_matching` and three related declarations in `InterfaceSaturation.lean` are among the 100
 audited declarations, and nothing on the main theorem's cone reaches them. They belong to a route the
-paper records and does not use — Section 5.4 says as much. A reader taking "115 audited declarations"
+paper records and does not use — Section 5.4 says as much. The uncharged axiom A3 sits on that same
+route. A reader taking "100 audited declarations"
 to mean *the declarations Theorem 10.1 rests on* would be reading it too narrowly in this direction
 and, for a small number of load-bearing helper declarations, too broadly in the other.
 
