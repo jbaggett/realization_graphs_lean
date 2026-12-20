@@ -46,28 +46,28 @@ EXPECT = {
     'yFamily_isShifted'                          : 'Section 7.5, that a yFamily IS a shifted family',
     'usedGround_downwardClosed'                     : 'Sections 7.5-7.6, the ambient-coordinate reading',
     'initialSegment_downwardClosed'                 : 'Sections 7.5-7.6, the ambient-coordinate reading',
-    'card_singleDecrements_insert_erase_Iic'        : 'Lemma 7.1 (a) count',
-    'singleDecrements_insert_erase_Iic'             : 'Lemma 7.1 (a) list',
-    'lemma7_1b_one_decrement'                       : 'Lemma 7.1 (b)',
-    'lemma7_1c_two_decrements'                      : 'Lemma 7.1 (c)',
-    'four_le_card_singleDecrements_of_two_outside'  : 'Lemma 7.1 (d) bound',
+    'card_singleDecrements_insert_erase_Iic'        : 'older route, numbering before 2026-12-20: Lemma 7.1 (a) count',
+    'singleDecrements_insert_erase_Iic'             : 'older route, numbering before 2026-12-20: Lemma 7.1 (a) list',
+    'lemma7_1b_one_decrement'                       : 'older route, numbering before 2026-12-20: Lemma 7.1 (b)',
+    'lemma7_1c_two_decrements'                      : 'older route, numbering before 2026-12-20: Lemma 7.1 (c)',
+    'four_le_card_singleDecrements_of_two_outside'  : 'older route, numbering before 2026-12-20: Lemma 7.1 (d) bound',
     # RELABELLED 2026-08-24 by a two-reader blind pass, which ranked this the worst label in the
     # gate and ranked it FIRST independently.  `singleDecrements` does not occur in the statement.
     # What is proved is: four pairwise-distinct members of `F`, each different from `W` -- which is
     # `5 ≤ F.card` and nothing about `W`.  The `D₁₁ … D₂₂` naming suggests a 2x2 structure that the
     # statement does not express.  The old label is what a reader HOLDING THE PAPER reads it as.
-    'four_distinct_decrements_of_two_outside'       : 'Lemma 7.1 (d), four distinct members of F other than W -- NOT stated as decrements of W',
+    'four_distinct_decrements_of_two_outside'       : 'older route, numbering before 2026-12-20: Lemma 7.1 (d), four distinct members of F other than W -- NOT stated as decrements of W',
     'lemma1_bottom'                                 : 'Lemma 7.2 (i)-(iv) less the adjacency',
     'exists_adjacent_gale_bottom_pair'              : 'Lemma 7.2 (iii) adjacency',
-    'lemma7_1d_four_decrements'                     : 'Lemma 7.1 (d) over [n]',
+    'lemma7_1d_four_decrements'                     : 'older route, numbering before 2026-12-20: Lemma 7.1 (d) over [n]',
     'galeLeast_eq_initialSegment'                   : 'Lemma 7.2 (i) coordinates',
     'galeSecondLeast_eq_secondInitialSegment'       : 'Lemma 7.2 (ii) coordinates',
     'exchangeGraph_not_bipartite_of_three_le'       : 'Corollary 7.3',
     'hamPath_of_cliqueSum_of_other_pair'          : 'the other pairs of a clique-sum, from Theorem 7.7',
     'no_hamPath_of_cliqueSum'                       : 'Lemma 7.4 (the obstruction)',
     'qstar_hamConnected_of_galeGreatest'            : 'Corollary 7.9 as printed',
-    'lemma2_universalPair_is_galeLeast'             : 'Lemma 7.5',
-    'cliqueSum_universalPair_coordinates'         : 'Lemma 7.5 coordinates',
+    'lemma2_universalPair_is_galeLeast'             : 'older route, numbering before 2026-12-20: Lemma 7.5',
+    'cliqueSum_universalPair_coordinates'         : 'older route, numbering before 2026-12-20: Lemma 7.5 coordinates',
     # RELABELLED 2026-08-24, both blind readers.  The conclusion is `(u ∩ v ⊆ X) ≠ (X ⊆ u ∪ v)`,
     # an exclusive or between two containment conditions by propext.  No arm object occurs, and
     # NEITHER SIDE IS ASSERTED NONEMPTY -- the statement holds when every X lands on one side, i.e.
@@ -78,6 +78,12 @@ EXPECT = {
     # inside the yFamily DEFINITION, which is exactly what a blind reader cannot see.
     'lemma3_arms_are_contiguous'                    : 'Theorem 7.6, F is exactly a yFamily (contiguity lives in that definition)',
     'yFamily_isCliqueSum'                      : 'Theorem 7.6 converse',
+    # ADDED 2026-12-20: the declarations that follow the proofs the note now prints.
+    'isShifted_iff_isGaleIdeal'                     : 'Lemma 7.1, shifted iff Gale down-set',
+    'exchangeGraph_not_bipartite_of_three_le_direct': 'Corollary 7.3 by the printed triangle',
+    'threeKinds_direct'                             : 'Lemma 7.5, three kinds',
+    'shifted_cliqueSum_is_yFamily_direct'           : 'Theorem 7.6, shifted clique-sum is a Y-family, by the four-cycle',
+    'crossingLemma_direct'                          : 'Theorem 7.11 by the printed direct proof',
     'qstar'                                         : 'Theorem 7.7  -- (Q*)',
     'not_yFamily_isHamConnected'                       : 'Corollary 7.8',
     'cliqueSum_exists_incomparable_galeMaximal'   : 'Corollary 7.9 incomparability',
@@ -99,10 +105,10 @@ EXPECT = {
     # `Fin n`, so the full ground is where the duality lives -- but the label has to say so instead of
     # letting a reader assume generality.  The `2 ≤ k` in the second and not the first is real: the
     # second is derived from the first at the dual rank, which needs `(n - k) + 2 ≤ n`.
-    'singleton_above_punctured_eq_prefix'                : 'Lemma 7.12 (singleton layers), clause (i)',
-    'singleton_below_eq_prefix'                          : 'Lemma 7.12, the mirror orientation',
-    'initialSegment_pred_subset_of_mem_yOuterArm'        : 'Lemma 7.12 clause (ii), outer arm',
-    'mem_yInnerArm_subset_initialSegment'                : 'Lemma 7.12 clause (ii), inner arm',
+    'singleton_above_punctured_eq_prefix'                : 'older route, numbering before 2026-12-20: Lemma 7.12 (singleton layers), clause (i)',
+    'singleton_below_eq_prefix'                          : 'older route, numbering before 2026-12-20: Lemma 7.12, the mirror orientation',
+    'initialSegment_pred_subset_of_mem_yOuterArm'        : 'older route, numbering before 2026-12-20: Lemma 7.12 clause (ii), outer arm',
+    'mem_yInnerArm_subset_initialSegment'                : 'older route, numbering before 2026-12-20: Lemma 7.12 clause (ii), inner arm',
     'crossingLemma'                                      : 'Theorem 7.11 (crossing lemma)',
 }
 

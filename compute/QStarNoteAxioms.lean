@@ -51,6 +51,7 @@ not; the note says nothing of the kind.  A comment that reports what another doc
 like any other, and that one was false.
 -/
 import Realization.QStar
+import Realization.QStarRoutes
 
 #print axioms Brualdi.RealizationGraph.QStar.galeLE_iff_pointwise
 -- FAITHFULNESS BRIDGES, added 2026-08-22.  A cold reader pointed out that Theorem 7.6 asserts a
@@ -98,3 +99,9 @@ import Realization.QStar
 #print axioms Brualdi.RealizationGraph.QStar.initialSegment_pred_subset_of_mem_yOuterArm
 #print axioms Brualdi.RealizationGraph.QStar.mem_yInnerArm_subset_initialSegment
 #print axioms Brualdi.RealizationGraph.QStar.crossingLemma
+-- ADDED 2026-12-20: the printed routes of the simplification pass.
+#print axioms Brualdi.RealizationGraph.QStar.isShifted_iff_isGaleIdeal
+#print axioms Brualdi.RealizationGraph.QStar.exchangeGraph_not_bipartite_of_three_le_direct
+#print axioms Brualdi.RealizationGraph.QStar.threeKinds_direct
+#print axioms Brualdi.RealizationGraph.QStar.shifted_cliqueSum_is_yFamily_direct
+#print axioms Brualdi.RealizationGraph.QStar.crossingLemma_direct

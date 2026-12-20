@@ -76,4 +76,10 @@ roots = [
   "Realization.TightUnion",
   "Realization.Transfer",
   "Realization.TriangleProjection",
+  # The modules that follow the proofs the version 2 manuscript prints.
+  "Realization.CrownWeld",
+  "Realization.QStarDirect",
+  "Realization.QStarRoutes",
+  "Realization.SBPlusComplementDirect",
+  "Realization.TheoremOneWeld",
 ]

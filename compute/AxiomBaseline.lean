@@ -19,10 +19,10 @@ inventory is whatever survives subtracting {propext, Classical.choice, Quot.soun
 list.  Per `_coord/BULLETIN_2026-07-30_NEW_LANES.md` §1.3 this is read off declarations, never off
 module sources, in either direction.
 
-## COUNTS TO ASSERT — 100 declarations in three strata, which are NEVER summed
+## COUNTS TO ASSERT — 112 declarations in three strata, which are NEVER summed
 
     PART A  proved, §1-§4 and the engines                24   0 sorryAx
-    PART B  proved, §1b / §4 / §5 / §6 / §7 / §8 / §9    76   0 sorryAx
+    PART B  proved, §1b / §3 / §4 / §5 / §6 / §7 / §8 / §9   88   0 sorryAx
     PART C  OPEN                                          0   every one carries sorryAx
 
 The figures above were STALE from 2026-08-18 to 2026-08-20, reading 28/81/0 against an enforced
@@ -76,6 +76,9 @@ import Realization.LayerCapacity
 import Realization.PathWalks3
 import Realization.QStar
 import Realization.SBPlusOrd
+import Realization.QStarRoutes
+import Realization.TheoremOneWeld
+import Realization.SBPlusComplementDirect
 
 -- Theorem 1.1 / 3.1, the bipartite case, and its product inputs
 #print axioms Brualdi.RealizationGraph.theorem_one
@@ -470,6 +473,29 @@ import Realization.SBPlusOrd
 -- what moved it: a Part C line that stops printing `sorryAx` fails until it is relocated here.
 -- With this proved, §11.1 carries no exception.
 #print axioms Brualdi.RealizationGraph.Composition.tyshkevichComposes_iff_decomposable
+
+/-
+   PART B — the printed routes of the 2026-12-20 simplification pass.  12 declarations.
+
+   Each proves, by the argument the manuscript now prints, a statement an older declaration above
+   proves another way; the older declarations stay, and the main theorem does not pass through
+   these.  The first four and the last charge the foundations alone.  `theorem_one_weld` and
+   `corollary_3_3_weld` charge exactly the Barrus axioms their older counterparts charge.
+   Lead-verified 2026-12-20 by a walk over proof terms: none of these reaches the decrement-census
+   lemmas, the crown kernel certificate, the prism lemma, or the declaration it parallels.
+-/
+#print axioms Brualdi.RealizationGraph.QStar.threeKinds_direct
+#print axioms Brualdi.RealizationGraph.QStar.crossingLemma_direct
+#print axioms Brualdi.RealizationGraph.QStar.shifted_cliqueSum_is_yFamily_direct
+#print axioms Brualdi.RealizationGraph.QStar.exchangeGraph_not_bipartite_of_three_le_direct
+#print axioms Brualdi.RealizationGraph.crown_spanning_rank3_weld
+#print axioms Brualdi.RealizationGraph.lemma_3_2_paired_two
+#print axioms Brualdi.RealizationGraph.lemma_3_2_spanning2_laceable
+#print axioms Brualdi.RealizationGraph.crown_spanning2_laceable_weld
+#print axioms Brualdi.RealizationGraph.theorem_one_weld
+#print axioms Brualdi.RealizationGraph.corollary_3_3_weld
+#print axioms Brualdi.RealizationGraph.SBPlusOrd.lemma_8_3c_complementation_direct
+#print axioms Brualdi.RealizationGraph.SBPlusOrd.yFamilyPivot_same_degree_direct
 
 /- ======================================================================
    PART C — THE OPEN SURFACE.  No declarations currently remain here.

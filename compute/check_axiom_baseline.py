@@ -76,7 +76,7 @@ else:
 FOUNDATIONS = {"propext", "Classical.choice", "Quot.sound"}
 
 # The strata, by the count each is declared to have in the generator's header.
-EXPECT = {"A": 24, "B": 76, "C": 0}   # 2026-12-12: B 75 -> 76 -- `invariantPosition_forces_block` is now a THEOREM
+EXPECT = {"A": 24, "B": 88, "C": 0}   # 2026-12-20: B 76 -> 88, the twelve printed-route declarations.  Before that:   # 2026-12-12: B 75 -> 76 -- `invariantPosition_forces_block` is now a THEOREM
                                       #   (InvariantBlock.lean) and is traced, so the surface is 100 and the cited set FOUR.
                                       # 2026-10-29 (v4, Lean wave 5): A 25 -> 24, B 91 -> 75 -- seventeen declarations
                                       #   of retired routes (5.7/5.8 chain, L1, EG slack, 8.3b-d old, triangle 4-or-5) taken
@@ -275,6 +275,9 @@ MODULE_SIZES = {
     # extracted from cliqueSum_of_crossingFailure_at_k_of_barred_singletons).  Net -61.
     # The gate caught this the moment the module changed, which is again the point.
     "QStar.lean": 227,
+    # 2026-12-20: Section 7 is three modules since the simplification pass; 11.1 quotes all three.
+    "QStarDirect.lean": 72,
+    "QStarRoutes.lean": 17,
 }
 
 # LEADING ATTRIBUTES, fixed 2026-08-23 -- TWICE, and the second time is the instructive one.

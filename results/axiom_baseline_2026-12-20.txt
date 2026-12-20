@@ -1,9 +1,9 @@
 staleness bound     : newest of 1 modules in SBPlusOrd's import closure
-declarations traced : 100
+declarations traced : 112
 module-size audit   : clean
 doc-comment audit   : clean
 open-declaration audit: clean
-strata              : A=24 proved, B=76 proved, C=0 open   (NEVER summed)
+strata              : A=24 proved, B=88 proved, C=0 open   (NEVER summed)
 cited axioms        : 4
   Brualdi.Ledger.flipGraph_connected
       charged by Brualdi.RealizationGraph.SBPlusOrd.splitIncidence_buffer_of_tyshkevichIndecomposable
@@ -29,6 +29,8 @@ cited axioms        : 4
       charged by Brualdi.RealizationGraph.SBPlusOrd.mainLine_maximally_hamiltonian
       charged by Brualdi.RealizationGraph.SBPlusOrd.realizationGraph_maximally_hamiltonian
       charged by Brualdi.RealizationGraph.SBPlusOrd.realizationGraph_homogeneously_traceable
+      charged by Brualdi.RealizationGraph.theorem_one_weld
+      charged by Brualdi.RealizationGraph.corollary_3_3_weld
   Brualdi.RealizationGraph.barrus_theorem9_bipartite_iff_triangleFree
       charged by Brualdi.RealizationGraph.theorem_one
       charged by Brualdi.RealizationGraph.SBPlusOrd.hasNonBipartiteFibre_of_fibreNonbip
@@ -41,5 +43,6 @@ cited axioms        : 4
       charged by Brualdi.RealizationGraph.SBPlusOrd.mainLine_maximally_hamiltonian
       charged by Brualdi.RealizationGraph.SBPlusOrd.realizationGraph_maximally_hamiltonian
       charged by Brualdi.RealizationGraph.SBPlusOrd.realizationGraph_homogeneously_traceable
+      charged by Brualdi.RealizationGraph.theorem_one_weld
 
 RESULT: PASS — the surface is what the generator says it is.

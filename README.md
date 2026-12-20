@@ -40,6 +40,13 @@ in v2: the one-sided bound that replaced it is v2's Lemma 8.3b, proved by an alt
 nothing, and a v2 reader who searches `arxiv-v1` for the alternating walk finds nothing. Neither
 absence is a gap in the development; each is the other version's development.
 
+**Several results of v2 have two proofs here.** The manuscript prints short arguments for Lemma 3.2,
+Theorem 3.1, Corollary 7.3, Lemma 7.5, Theorem 7.6, Theorem 7.11, Lemma 8.3c and Corollary 8.4, and
+five modules follow those arguments: `CrownWeld`, `TheoremOneWeld`, `QStarDirect`, `QStarRoutes` and
+`SBPlusComplementDirect`. Earlier proofs of the same statements, by longer routes, are in the other
+modules and still build. The main theorem passes through the earlier proofs, and what is assumed
+from the literature does not depend on which proof is read.
+
 The same revision is why the two tags assume different things from the literature. The count in
 "What is assumed" below is the count for the version this tag belongs to, and it went down rather
 than up — the alternating-walk proof of Lemma 8.3b discharged the Erdős–Gallai sufficiency axiom
@@ -75,11 +82,11 @@ python3 compute/check_axiom_baseline.py
 
 ```
 staleness bound     : newest of 1 modules in SBPlusOrd's import closure
-declarations traced : 100
+declarations traced : 112
 module-size audit   : clean
 doc-comment audit   : clean
 open-declaration audit: clean
-strata              : A=24 proved, B=76 proved, C=0 open   (NEVER summed)
+strata              : A=24 proved, B=88 proved, C=0 open   (NEVER summed)
 cited axioms        : 4
 RESULT: PASS — the surface is what the generator says it is.
 ```
@@ -97,7 +104,7 @@ python3 compute/check_qstar_note_axioms.py
 ```
 
 checks the paper's other claim about the kernel — that Section 7's development charges no cited axiom
-of any kind — over all 34 of its declarations. Both gates print their expected output above; pinned
+of any kind — over all 39 of its declarations. Both gates print their expected output above; pinned
 runs are in `results/`.
 
 ## What is assumed
@@ -153,7 +160,7 @@ relation, so the readings agree — but that argument is made on paper and is no
 ## Repository layout
 
 ```
-Realization/      the 28 modules of this paper
+Realization/      the 33 modules of this paper
 compute/          the audit gates and the programs behind the paper's computational figures
 results/          pinned outputs of both
 lakefile.toml     one library target; a pinned dependency on the companion development
@@ -166,7 +173,7 @@ remain in `Brualdi.RealizationGraph.*` as the paper names them.
 
 That dependency is the Lean development of *Interchange graphs of (0,1)-matrices are maximally
 Hamiltonian* (arXiv:2607.13165), pinned at the tag `realization-dep-v1`, which marks the state this
-paper was verified against. The import closure is 46 modules: 28 here and 18 from that development.
+paper was verified against. The import closure is 51 modules: 33 here and 18 from that development.
 
 ## The programs behind the paper's figures
 
@@ -229,10 +236,10 @@ literally true, saying so is the difference between a verification artifact and 
 
 ### The audited surface is not the main theorem's cone
 
-`biregular_matching` and three related declarations in `InterfaceSaturation.lean` are among the 100
+`biregular_matching` and three related declarations in `InterfaceSaturation.lean` are among the 112
 audited declarations, and nothing on the main theorem's cone reaches them. They belong to a route the
 paper records and does not use — Section 5.4 says as much. The uncharged axiom A3 sits on that same
-route. A reader taking "100 audited declarations"
+route. A reader taking "112 audited declarations"
 to mean *the declarations Theorem 10.1 rests on* would be reading it too narrowly in this direction
 and, for a small number of load-bearing helper declarations, too broadly in the other.
 
